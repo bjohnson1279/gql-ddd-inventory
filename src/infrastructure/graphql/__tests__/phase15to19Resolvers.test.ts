@@ -12,8 +12,8 @@ import {
 
 describe('Phase 15-19 GraphQL Resolvers', () => {
   describe('agingResolvers', () => {
-    it('analyzes inventory aging and computes potential scrap emissions', () => {
-      const result = agingResolvers.Query.analyzeAging(null, {
+    it('analyzes inventory aging and computes potential scrap emissions', async () => {
+      const result = await agingResolvers.Query.analyzeAging(null, {
         sku: 'SKU-OLD-1',
         locationId: 'WH-A',
         tenantId: 'tenant-1',
@@ -25,8 +25,8 @@ describe('Phase 15-19 GraphQL Resolvers', () => {
   });
 
   describe('intercompanyResolvers', () => {
-    it('generates consolidated intercompany revenue after eliminations', () => {
-      const consolidated = intercompanyResolvers.Query.intercompanyConsolidatedRevenue(null, {
+    it('generates consolidated intercompany revenue after eliminations', async () => {
+      const consolidated = await intercompanyResolvers.Query.intercompanyConsolidatedRevenue(null, {
         tenantId: 'tenant-ic',
       });
       expect(typeof consolidated).toBe('number');
@@ -122,52 +122,52 @@ describe('Phase 15-19 GraphQL Resolvers', () => {
       notificationInboxService.notifications.push(notif1, notif2);
     });
 
-    it('enforces authentication and tenantId presence', () => {
-      expect(() =>
+    it('enforces authentication and tenantId presence', async () => {
+      await expect(
         notificationResolvers.Query.unreadNotificationCount(null, { userId: 'user-1' }, {}),
-      ).toThrow(/Authentication required/);
+      ).rejects.toThrow(/Authentication required/);
 
-      expect(() =>
+      await expect(
         notificationResolvers.Query.unreadNotificationCount(null, { userId: 'user-1' }, { auth: {} }),
-      ).toThrow(/Tenant identification missing/);
+      ).rejects.toThrow(/Tenant identification missing/);
     });
 
-    it('counts unread notifications scoped by tenant and user', () => {
+    it('counts unread notifications scoped by tenant and user', async () => {
       expect(
-        notificationResolvers.Query.unreadNotificationCount(null, { userId: 'user-1' }, authCtx),
+        await notificationResolvers.Query.unreadNotificationCount(null, { userId: 'user-1' }, authCtx),
       ).toBe(2);
       expect(
-        notificationResolvers.Query.unreadNotificationCount(null, { userId: 'user-1' }, otherTenantCtx),
+        await notificationResolvers.Query.unreadNotificationCount(null, { userId: 'user-1' }, otherTenantCtx),
       ).toBe(0);
     });
 
-    it('marks read, snoozes, escalates, and blocks cross-tenant mutations', () => {
-      expect(() =>
+    it('marks read, snoozes, escalates, and blocks cross-tenant mutations', async () => {
+      await expect(
         notificationResolvers.Mutation.markNotificationRead(
           null,
           { notificationId: 'notif-1', userId: 'user-1' },
           otherTenantCtx,
         ),
-      ).toThrow(/not found or access denied/);
+      ).rejects.toThrow(/not found or access denied/);
 
-      expect(() =>
+      await expect(
         notificationResolvers.Mutation.snoozeNotification(
           null,
           { notificationId: 'notif-1', userId: 'user-1', hours: 4 },
           otherTenantCtx,
         ),
-      ).toThrow(/not found or access denied/);
+      ).rejects.toThrow(/not found or access denied/);
 
-      expect(() =>
+      await expect(
         notificationResolvers.Mutation.escalateNotification(
           null,
           { notificationId: 'notif-1', userId: 'user-1', targetManagerId: 'mgr-1' },
           otherTenantCtx,
         ),
-      ).toThrow(/not found or access denied/);
+      ).rejects.toThrow(/not found or access denied/);
 
       expect(
-        notificationResolvers.Mutation.markNotificationRead(
+        await notificationResolvers.Mutation.markNotificationRead(
           null,
           { notificationId: 'notif-1', userId: 'user-1' },
           authCtx,
@@ -178,7 +178,7 @@ describe('Phase 15-19 GraphQL Resolvers', () => {
       expect(notificationResolvers.Notification.snoozedUntil(notif1)).toBeNull();
 
       expect(
-        notificationResolvers.Mutation.snoozeNotification(
+        await notificationResolvers.Mutation.snoozeNotification(
           null,
           { notificationId: 'notif-2', userId: 'user-1', hours: 2 },
           authCtx,
@@ -187,7 +187,7 @@ describe('Phase 15-19 GraphQL Resolvers', () => {
       expect(notif2.status).toBe(NotificationStatus.SNOOZED);
       expect(notificationResolvers.Notification.snoozedUntil(notif2)).toEqual(expect.any(String));
 
-      const escalated = notificationResolvers.Mutation.escalateNotification(
+      const escalated = await notificationResolvers.Mutation.escalateNotification(
         null,
         { notificationId: 'notif-2', userId: 'user-1', targetManagerId: 'mgr-99' },
         authCtx,
