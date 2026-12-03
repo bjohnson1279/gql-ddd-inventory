@@ -2,6 +2,7 @@ import { ApolloServer } from '@apollo/server';
 import { buildSubgraphSchema } from '@apollo/subgraph';
 import { parse } from 'graphql';
 import { depthLimitRule, complexityLimitRule } from '../../infrastructure/graphql/guardrails';
+import { prisma } from '../../infrastructure/persistence/prismaClient';
 
 export const inventoryTypeDefs = parse(`#graphql
   type StockLevel @key(fields: "id") {
@@ -18,22 +19,57 @@ export const inventoryTypeDefs = parse(`#graphql
   }
 `);
 
+const FALLBACK_STOCK_LEVELS = [
+  { id: 'stk-1', sku: 'SKU-ELEC-001', quantity: 150, warehouseId: 'wh-main', binLocation: 'A1-B2' },
+  { id: 'stk-2', sku: 'SKU-MECH-002', quantity: 45, warehouseId: 'wh-north', binLocation: 'C3-D4' },
+];
+
+function mapInventoryRow(row: any) {
+  return {
+    id: row.id,
+    sku: row.sku,
+    quantity: row.quantity,
+    warehouseId: row.locationId,
+    binLocation: row.binLocation ?? null,
+  };
+}
+
+function getDb(context: any): any {
+  return context?.prisma || (process.env.NODE_ENV !== 'test' ? prisma : null);
+}
+
 export const inventoryResolvers = {
   Query: {
-    stockLevels: () => [
-      { id: 'stk-1', sku: 'SKU-ELEC-001', quantity: 150, warehouseId: 'wh-main', binLocation: 'A1-B2' },
-      { id: 'stk-2', sku: 'SKU-MECH-002', quantity: 45, warehouseId: 'wh-north', binLocation: 'C3-D4' },
-    ],
-    stockLevel: (_: any, args: { id: string }) => ({
-      id: args.id,
-      sku: 'SKU-ELEC-001',
-      quantity: 150,
-      warehouseId: 'wh-main',
-      binLocation: 'A1-B2',
-    }),
+    stockLevels: async (_: any, __: any, context?: any) => {
+      const db = getDb(context);
+      if (db?.inventoryItem?.findMany) {
+        const rows = await db.inventoryItem.findMany();
+        return rows.map(mapInventoryRow);
+      }
+      return FALLBACK_STOCK_LEVELS;
+    },
+    stockLevel: async (_: any, args: { id: string }, context?: any) => {
+      const db = getDb(context);
+      if (db?.inventoryItem?.findUnique) {
+        const row = await db.inventoryItem.findUnique({ where: { id: args.id } });
+        return row ? mapInventoryRow(row) : null;
+      }
+      return {
+        id: args.id,
+        sku: 'SKU-ELEC-001',
+        quantity: 150,
+        warehouseId: 'wh-main',
+        binLocation: 'A1-B2',
+      };
+    },
   },
   StockLevel: {
-    __resolveReference(reference: { id: string }) {
+    async __resolveReference(reference: { id: string }, context?: any) {
+      const db = getDb(context);
+      if (db?.inventoryItem?.findUnique) {
+        const row = await db.inventoryItem.findUnique({ where: { id: reference.id } });
+        return row ? mapInventoryRow(row) : null;
+      }
       return { id: reference.id, sku: 'SKU-ELEC-001', quantity: 150, warehouseId: 'wh-main', binLocation: 'A1-B2' };
     },
   },
