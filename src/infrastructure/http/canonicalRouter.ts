@@ -1,4 +1,5 @@
 import express, { Request, Response, Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import {
   InsufficientStockError,
@@ -60,6 +61,14 @@ function requireCanonicalContext(
 
 export function createCanonicalRouter(): Router {
   const router = express.Router();
+  const canonicalLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 1000,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: 'Too many requests from this IP, please try again after 15 minutes',
+  });
+  router.use(canonicalLimiter);
   router.use(express.json({ limit: '2mb' }));
 
   router.get('/status', (req, res) => {

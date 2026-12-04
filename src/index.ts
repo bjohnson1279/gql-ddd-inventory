@@ -167,7 +167,7 @@ function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
   });
 
   // Canonical PostgreSQL (inventory.*) HTTP surface when STORAGE_MODE=canonical
-  app.use('/api/v1/canonical', createCanonicalRouter());
+  app.use('/api/v1/canonical', apiLimiter, createCanonicalRouter());
 
   // Shopify Webhook Endpoint (verifies HMAC and dispatches corresponding use cases)
   app.post('/webhooks/shopify', webhookLimiter, express.raw({ type: 'application/json', limit: '2mb' }), shopifyWebhookHandler);
