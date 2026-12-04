@@ -19,6 +19,8 @@ export interface AuthTokenPayload {
 }
 
 import { getCorsAllowedOrigins } from './infrastructure/http/corsConfig';
+import { createCanonicalRouter } from './infrastructure/http/canonicalRouter';
+import { closeCanonicalRuntime, getCanonicalRuntime, loadCanonicalStorageConfig } from './infrastructure/canonical/CanonicalStorageRuntime';
 import { typeDefs } from './infrastructure/graphql/typeDefs';
 import { resolvers } from './infrastructure/graphql/resolvers';
 import { shopifyWebhookHandler } from './infrastructure/webhooks/shopifyWebhookHandler';
@@ -155,8 +157,17 @@ function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
 
   // Healthcheck endpoints for container probes and conformance tests
   app.get(['/api/health', '/health'], (_req, res) => {
-    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+    const storageCfg = loadCanonicalStorageConfig();
+    res.status(200).json({
+      status: 'ok',
+      storageMode: storageCfg.storageMode,
+      canonicalSchema: storageCfg.isCanonical ? storageCfg.schema : null,
+      timestamp: new Date().toISOString(),
+    });
   });
+
+  // Canonical PostgreSQL (inventory.*) HTTP surface when STORAGE_MODE=canonical
+  app.use('/api/v1/canonical', apiLimiter, createCanonicalRouter());
 
   // Shopify Webhook Endpoint (verifies HMAC and dispatches corresponding use cases)
   app.post('/webhooks/shopify', webhookLimiter, express.raw({ type: 'application/json', limit: '2mb' }), shopifyWebhookHandler);
@@ -216,6 +227,7 @@ function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
           auth,
           prisma: db,
           loaders: createDataLoaders(db),
+          canonicalStorage: getCanonicalRuntime(),
         };
       },
     })
@@ -223,8 +235,10 @@ function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
 }
 
 async function startApolloServer() {
-  // Initialize tenant isolation based on configured mode
-  if (MULTI_TENANT_MODE === 'database') {
+  const storageCfg = loadCanonicalStorageConfig();
+  if (storageCfg.isCanonical) {
+    console.log(`[Startup] Storage mode: CANONICAL (schema=${storageCfg.schema}; skipping legacy DDL)`);
+  } else if (MULTI_TENANT_MODE === 'database') {
     console.log('[Startup] Multi-tenant mode: DATABASE (isolated databases per tenant)');
     try {
       // Ensure the tenant_registry table exists in the control database
@@ -271,12 +285,12 @@ async function startApolloServer() {
 
   applyExpressMiddleware(app, server);
 
-  const PORT = 4000;
+  const PORT = Number(process.env.PORT || 4000);
   httpServer.listen(PORT, () => {
     console.log(`🚀 Server ready at http://localhost:${PORT}/graphql`);
     console.log(`🚀 Subscriptions ready at ws://localhost:${PORT}/graphql`);
 
-    if (process.env.NODE_ENV !== 'test') {
+    if (process.env.NODE_ENV !== 'test' && !storageCfg.isCanonical) {
       WebhookWorker.start();
       OutboxWorker.start();
       AuditWorker.start();
@@ -292,6 +306,7 @@ startApolloServer().catch(err => {
 // Graceful shutdown — clean up tenant connection pool
 process.on('SIGTERM', async () => {
   console.log('[Shutdown] SIGTERM received, cleaning up...');
+  await closeCanonicalRuntime();
   if (MULTI_TENANT_MODE === 'database') {
     await getTenantConnectionPool().shutdown();
   }
@@ -300,6 +315,7 @@ process.on('SIGTERM', async () => {
 
 process.on('SIGINT', async () => {
   console.log('[Shutdown] SIGINT received, cleaning up...');
+  await closeCanonicalRuntime();
   if (MULTI_TENANT_MODE === 'database') {
     await getTenantConnectionPool().shutdown();
   }
