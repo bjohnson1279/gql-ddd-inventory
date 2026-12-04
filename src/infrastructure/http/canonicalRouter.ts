@@ -5,6 +5,10 @@ import {
   InsufficientStockError,
   OptimisticConcurrencyError,
 } from '../canonical/CanonicalCatalogStockRepository';
+import {
+  ExtendedEntityNotFoundError,
+  InsufficientCostLayersError,
+} from '../canonical/CanonicalExtendedFeaturesRepository';
 import { JournalBalanceError } from '../canonical/CanonicalJournalsOutboxRepository';
 import {
   CanonicalStorageRuntime,
@@ -333,6 +337,335 @@ export function createCanonicalRouter(): Router {
         permissionId: req.params.permissionId,
         allowed,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // Migration 0004 Extended Feature Stores
+  // ------------------------------------------------------------------
+
+  router.post('/periods', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.createAccountingPeriod({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          name: body.name,
+          startDate: body.startDate,
+          endDate: body.endDate,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/periods/:periodId/close', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const closed = await ctx.runtime.extendedFeatures.closeAccountingPeriod(
+        ctx.tenantId,
+        req.params.periodId,
+        (req.body || {}).closedBy
+      );
+      if (!closed) {
+        res.status(404).json({ error: 'Accounting period not found' });
+        return;
+      }
+      res.json(closed);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/periods/:periodId', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const period = await ctx.runtime.extendedFeatures.getAccountingPeriod(ctx.tenantId, req.params.periodId);
+      if (!period) {
+        res.status(404).json({ error: 'Accounting period not found' });
+        return;
+      }
+      res.json(period);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/cost-layers', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.addCostLayer({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          variantId: body.variantId,
+          locationId: body.locationId,
+          quantity: body.quantity,
+          unitCostCents: Number(body.unitCostCents),
+          currency: body.currency,
+          method: body.method,
+          sourceMovementId: body.sourceMovementId,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/cost-layers/consume', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.consumeCostLayers({
+          tenantId: ctx.tenantId,
+          variantId: body.variantId,
+          locationId: body.locationId,
+          quantity: body.quantity,
+          method: body.method,
+        })
+      );
+    } catch (err: any) {
+      if (err instanceof InsufficientCostLayersError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.post('/lots', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.upsertLot({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          variantId: body.variantId,
+          locationId: body.locationId,
+          lotNumber: body.lotNumber,
+          quantity: body.quantity,
+          status: body.status,
+          manufacturedAt: body.manufacturedAt,
+          expiresAt: body.expiresAt,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/serials', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.registerSerial({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          variantId: body.variantId,
+          serialNumber: body.serialNumber,
+          locationId: body.locationId,
+          lotId: body.lotId,
+          status: body.status,
+          unitCostCents: body.unitCostCents,
+          currency: body.currency,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/serials/:serialNumber', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const sn = await ctx.runtime.extendedFeatures.getSerialByNumber(ctx.tenantId, req.params.serialNumber);
+      if (!sn) {
+        res.status(404).json({ error: 'Serial number not found' });
+        return;
+      }
+      res.json(sn);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/kits/components', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.setKitComponent(
+          ctx.tenantId,
+          body.kitVariantId,
+          body.componentVariantId,
+          body.quantity
+        )
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/kits/:kitVariantId/components', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      res.json(await ctx.runtime.extendedFeatures.listKitComponents(ctx.tenantId, req.params.kitVariantId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/suppliers', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.upsertSupplier({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          code: body.code,
+          name: body.name,
+          email: body.email,
+          currency: body.currency,
+          active: body.active,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/purchase-orders', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.createPurchaseOrder({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          supplierId: body.supplierId,
+          locationId: body.locationId,
+          poNumber: body.poNumber,
+          currency: body.currency || 'USD',
+          status: body.status,
+          lines: body.lines || [],
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/purchase-orders/:poId/receive', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.receivePurchaseOrderLine(
+          ctx.tenantId,
+          req.params.poId,
+          body.variantId,
+          body.quantity
+        )
+      );
+    } catch (err: any) {
+      if (err instanceof ExtendedEntityNotFoundError) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.get('/purchase-orders/:poId', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const po = await ctx.runtime.extendedFeatures.getPurchaseOrder(ctx.tenantId, req.params.poId);
+      if (!po) {
+        res.status(404).json({ error: 'Purchase order not found' });
+        return;
+      }
+      res.json(po);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/transfers', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.createTransfer({
+          tenantId: ctx.tenantId,
+          id: body.id,
+          fromLocationId: body.fromLocationId,
+          toLocationId: body.toLocationId,
+          status: body.status,
+          lines: body.lines || [],
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/transfers/:transferId/receive', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const body = req.body || {};
+      res.json(
+        await ctx.runtime.extendedFeatures.receiveTransferLine(
+          ctx.tenantId,
+          req.params.transferId,
+          body.variantId,
+          body.quantity
+        )
+      );
+    } catch (err: any) {
+      if (err instanceof ExtendedEntityNotFoundError) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.get('/transfers/:transferId', async (req, res, next) => {
+    try {
+      const ctx = requireCanonicalContext(req, res);
+      if (!ctx) return;
+      const tr = await ctx.runtime.extendedFeatures.getTransfer(ctx.tenantId, req.params.transferId);
+      if (!tr) {
+        res.status(404).json({ error: 'Transfer not found' });
+        return;
+      }
+      res.json(tr);
     } catch (err) {
       next(err);
     }

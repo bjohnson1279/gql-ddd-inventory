@@ -6,6 +6,10 @@ import {
   InsufficientStockError,
   OptimisticConcurrencyError,
 } from '../CanonicalCatalogStockRepository';
+import {
+  ExtendedEntityNotFoundError,
+  InsufficientCostLayersError,
+} from '../CanonicalExtendedFeaturesRepository';
 import { JournalBalanceError } from '../CanonicalJournalsOutboxRepository';
 import {
   CanonicalStorageRuntime,
@@ -166,6 +170,34 @@ describe('CanonicalStorageRuntime and createCanonicalRouter (GraphQL)', () => {
           getJournal: jest.fn(async (_t: string, id: string) => (id === 'missing' ? null : { id, status: 'POSTED' })),
           appendOutboxEvent: jest.fn(async (p: any) => ({ id: p.eventId || 'ev-1', sequence: 1 })),
         },
+        extendedFeatures: {
+          createAccountingPeriod: jest.fn(async (p: any) => ({ id: p.id, status: 'OPEN' })),
+          closeAccountingPeriod: jest.fn(async (_t: string, id: string) => (id === 'missing' ? null : { id, status: 'CLOSED' })),
+          getAccountingPeriod: jest.fn(async (_t: string, id: string) => (id === 'missing' ? null : { id, status: 'OPEN' })),
+          addCostLayer: jest.fn(async (p: any) => ({ id: p.id, unitCostCents: p.unitCostCents })),
+          consumeCostLayers: jest.fn(async (p: any) => {
+            if (p.quantity === 999) throw new InsufficientCostLayersError('short');
+            return { consumedQuantity: String(p.quantity), totalCostCents: 200, allocations: [] };
+          }),
+          upsertLot: jest.fn(async (p: any) => ({ id: p.id, lotNumber: p.lotNumber })),
+          registerSerial: jest.fn(async (p: any) => ({ id: p.id, serialNumber: p.serialNumber })),
+          getSerialByNumber: jest.fn(async (_t: string, sn: string) => (sn === 'MISSING' ? null : { serialNumber: sn })),
+          setKitComponent: jest.fn(async (_t: string, k: string, c: string, q: any) => ({ kitVariantId: k, componentVariantId: c, quantity: String(q) })),
+          listKitComponents: jest.fn(async () => [{ kitVariantId: 'kit-1', componentVariantId: 'v-1', quantity: '2' }]),
+          upsertSupplier: jest.fn(async (p: any) => ({ id: p.id, code: p.code })),
+          createPurchaseOrder: jest.fn(async (p: any) => ({ id: p.id, status: 'SUBMITTED' })),
+          receivePurchaseOrderLine: jest.fn(async (_t: string, id: string) => {
+            if (id === 'missing') throw new ExtendedEntityNotFoundError('missing');
+            return { id, status: 'RECEIVED' };
+          }),
+          getPurchaseOrder: jest.fn(async (_t: string, id: string) => (id === 'missing' ? null : { id, status: 'RECEIVED' })),
+          createTransfer: jest.fn(async (p: any) => ({ id: p.id, status: 'IN_TRANSIT' })),
+          receiveTransferLine: jest.fn(async (_t: string, id: string) => {
+            if (id === 'missing') throw new ExtendedEntityNotFoundError('missing');
+            return { id, status: 'RECEIVED' };
+          }),
+          getTransfer: jest.fn(async (_t: string, id: string) => (id === 'missing' ? null : { id, status: 'RECEIVED' })),
+        },
       };
       setCanonicalRuntime(mockRuntime);
 
@@ -285,6 +317,33 @@ describe('CanonicalStorageRuntime and createCanonicalRouter (GraphQL)', () => {
       );
       expect(pRes.status).toBe(200);
       expect(pRes.body.allowed).toBe(true);
+
+      // 0004 Extended Feature Routes
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/periods', authHeaders, { id: 'p1', name: 'Q4', startDate: '2026-10-01', endDate: '2026-12-31' })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/periods/p1/close', authHeaders, { closedBy: 'u1' })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/periods/missing/close', authHeaders, { closedBy: 'u1' })).status).toBe(404);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/periods/p1', authHeaders)).status).toBe(200);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/periods/missing', authHeaders)).status).toBe(404);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/cost-layers', authHeaders, { id: 'cl1', variantId: 'v1', locationId: 'loc1', quantity: 5, unitCostCents: 100 })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/cost-layers/consume', authHeaders, { variantId: 'v1', locationId: 'loc1', quantity: 2 })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/cost-layers/consume', authHeaders, { variantId: 'v1', locationId: 'loc1', quantity: 999 })).status).toBe(409);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/lots', authHeaders, { id: 'lot1', variantId: 'v1', locationId: 'loc1', lotNumber: 'L1', quantity: 5 })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/serials', authHeaders, { id: 'sn1', variantId: 'v1', serialNumber: 'SN1' })).status).toBe(200);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/serials/SN1', authHeaders)).status).toBe(200);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/serials/MISSING', authHeaders)).status).toBe(404);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/kits/components', authHeaders, { kitVariantId: 'kit1', componentVariantId: 'v1', quantity: 2 })).status).toBe(200);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/kits/kit1/components', authHeaders)).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/suppliers', authHeaders, { id: 'sup1', code: 'S1', name: 'Acme' })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/purchase-orders', authHeaders, { id: 'po1', supplierId: 'sup1', locationId: 'loc1', poNumber: 'PO1', lines: [] })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/purchase-orders/po1/receive', authHeaders, { variantId: 'v1', quantity: 5 })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/purchase-orders/missing/receive', authHeaders, { variantId: 'v1', quantity: 5 })).status).toBe(404);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/purchase-orders/po1', authHeaders)).status).toBe(200);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/purchase-orders/missing', authHeaders)).status).toBe(404);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/transfers', authHeaders, { id: 'tr1', fromLocationId: 'loc1', toLocationId: 'loc2', lines: [] })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/transfers/tr1/receive', authHeaders, { variantId: 'v1', quantity: 5 })).status).toBe(200);
+      expect((await requestJson(server, 'POST', '/api/v1/canonical/transfers/missing/receive', authHeaders, { variantId: 'v1', quantity: 5 })).status).toBe(404);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/transfers/tr1', authHeaders)).status).toBe(200);
+      expect((await requestJson(server, 'GET', '/api/v1/canonical/transfers/missing', authHeaders)).status).toBe(404);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
