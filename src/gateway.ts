@@ -1,9 +1,10 @@
 import { ApolloServer } from '@apollo/server';
-import { ApolloGateway, IntrospectAndCompose } from '@apollo/gateway';
+import { IntrospectAndCompose } from '@apollo/gateway';
 import { depthLimitRule, complexityLimitRule } from './infrastructure/graphql/guardrails';
+import { createApolloGateway } from './gateway/createApolloGateway';
 
 export function createFederatedGateway(subgraphUrls: { name: string; url: string }[]) {
-  const gateway = new ApolloGateway({
+  const gateway = createApolloGateway({
     supergraphSdl: new IntrospectAndCompose({
       subgraphs: subgraphUrls,
     }),
