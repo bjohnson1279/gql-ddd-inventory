@@ -1,6 +1,13 @@
 packages:
   - '.'
 
+allowBuilds:
+  '@apollo/protobufjs@1.2.8': true
+  '@prisma/engines@7.10.1': true
+  'prisma@7.10.1': true
+  'protobufjs@7.6.5': true
+  'unrs-resolver@1.12.2': true
+
 overrides:
   '@hono/node-server': '^2.0.5'
   '@opentelemetry/core': '^2.8.0'
