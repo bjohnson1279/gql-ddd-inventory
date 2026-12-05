@@ -1,6 +1,6 @@
 import { ApolloServer } from '@apollo/server';
 import { startStandaloneServer } from '@apollo/server/standalone';
-import { ApolloGateway, IntrospectAndCompose, RemoteGraphQLDataSource } from '@apollo/gateway';
+import { type ApolloGateway, IntrospectAndCompose, RemoteGraphQLDataSource } from '@apollo/gateway';
 import { expressMiddleware } from '@as-integrations/express5';
 import { createServer } from 'http';
 import express from 'express';
@@ -10,6 +10,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { getCorsAllowedOrigins } from '../infrastructure/http/corsConfig';
 import { depthLimitRule, complexityLimitRule } from '../infrastructure/graphql/guardrails';
+import { createApolloGateway } from './createApolloGateway';
 
 // Gateway routes requests to subgraphs and propagates Authorization header
 class AuthenticatedDataSource extends RemoteGraphQLDataSource {
@@ -35,7 +36,7 @@ async function startGateway() {
   while (retries > 0) {
     try {
       console.log(`[Gateway] Composition attempt... (${retries} retries left)`);
-      gateway = new ApolloGateway({
+      gateway = createApolloGateway({
         supergraphSdl: new IntrospectAndCompose({
           subgraphs,
         }),
