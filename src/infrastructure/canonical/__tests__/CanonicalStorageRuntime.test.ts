@@ -63,8 +63,14 @@ describe('CanonicalStorageRuntime and createCanonicalRouter (GraphQL)', () => {
     delete process.env.STORAGE_MODE;
     delete process.env.CANONICAL_SCHEMA;
     delete process.env.CANONICAL_DATABASE_URL;
+    delete process.env.DATABASE_URL;
     expect(loadCanonicalStorageConfig().storageMode).toBe('legacy');
     expect(getCanonicalRuntime()).toBeNull();
+
+    process.env.DATABASE_URL = 'postgresql://u:p@localhost:5432/db';
+    expect(loadCanonicalStorageConfig().storageMode).toBe('canonical');
+    process.env.STORAGE_MODE = 'legacy';
+    expect(loadCanonicalStorageConfig().storageMode).toBe('legacy');
 
     process.env.STORAGE_MODE = 'invalid';
     expect(() => loadCanonicalStorageConfig()).toThrow(/Unsupported STORAGE_MODE/);
@@ -128,7 +134,7 @@ describe('CanonicalStorageRuntime and createCanonicalRouter (GraphQL)', () => {
       ).toBe(403);
 
       // Legacy mode -> 503
-      delete process.env.STORAGE_MODE;
+      process.env.STORAGE_MODE = 'legacy';
       expect((await requestJson(server, 'GET', '/api/v1/canonical/status', authHeaders)).status).toBe(503);
 
       // Canonical mode with mocked runtime covering all 13 routes + error paths

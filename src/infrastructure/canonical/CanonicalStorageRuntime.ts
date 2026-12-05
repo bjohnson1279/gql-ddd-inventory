@@ -18,10 +18,14 @@ export interface CanonicalStorageConfig {
   databaseUrl: string | null;
 }
 
+const POSTGRES_DSN_RE = /^(postgres(?:ql)?(?:\+[a-z0-9_]+)?):\/\//i;
+
 export function loadCanonicalStorageConfig(
   env: NodeJS.ProcessEnv = process.env
 ): CanonicalStorageConfig {
-  const rawMode = (env.STORAGE_MODE || 'legacy').trim().toLowerCase();
+  const databaseUrl = (env.CANONICAL_DATABASE_URL || env.DATABASE_URL || '').trim() || null;
+  const explicitMode = (env.STORAGE_MODE || '').trim().toLowerCase();
+  const rawMode = explicitMode || (databaseUrl && POSTGRES_DSN_RE.test(databaseUrl) ? 'canonical' : 'legacy');
   if (!VALID_MODES.has(rawMode)) {
     throw new Error(`Unsupported STORAGE_MODE: ${rawMode} (expected 'legacy' or 'canonical')`);
   }
@@ -29,7 +33,6 @@ export function loadCanonicalStorageConfig(
   if (!SCHEMA_RE.test(schema) || RESERVED_SCHEMAS.has(schema)) {
     throw new Error(`Invalid CANONICAL_SCHEMA: ${schema}`);
   }
-  const databaseUrl = (env.CANONICAL_DATABASE_URL || env.DATABASE_URL || '').trim() || null;
   if (rawMode === 'canonical' && !databaseUrl) {
     throw new Error('CANONICAL_DATABASE_URL (or DATABASE_URL) is required when STORAGE_MODE=canonical');
   }
