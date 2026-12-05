@@ -25,7 +25,7 @@ overrides:
   proxy-addr: '>=2.0.8'
   qs: '>=6.17.1'
   tar: ^7.5.21
-  uuid: '>=11.1.1'
+  uuid: ^11.1.1
   valibot: ^1.4.2
   ws: '>=8.23.0'
   test-exclude: 8.0.0
@@ -3149,8 +3149,8 @@ packages:
     peerDependencies:
       browserslist: '>=4.28.7'
 
-  uuid@14.0.3:
-    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
+  uuid@11.1.1:
+    resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
   v8-compile-cache-lib@3.0.1:
@@ -3279,7 +3279,7 @@ snapshots:
       chalk: 4.1.2
       graphql: 16.14.1
       js-levenshtein: 1.1.6
-      uuid: 14.0.3
+      uuid: 11.1.1
 
   '@apollo/gateway@2.14.3(graphql@16.14.1)(supports-color@5.5.0)':
     dependencies:
@@ -3337,7 +3337,7 @@ snapshots:
       deep-equal: 2.2.3
       graphql: 16.14.1
       ts-graphviz: 1.8.2
-      uuid: 14.0.3
+      uuid: 11.1.1
 
   '@apollo/query-planner@2.14.3(graphql@16.14.1)':
     dependencies:
@@ -5222,7 +5222,7 @@ snapshots:
       https-proxy-agent: 7.0.6(supports-color@5.5.0)
       is-stream: 2.0.1
       node-fetch: 2.7.0
-      uuid: 14.0.3
+      uuid: 11.1.1
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -6698,7 +6698,7 @@ snapshots:
       escalade: 3.2.0
       picocolors: 1.1.1
 
-  uuid@14.0.3: {}
+  uuid@11.1.1: {}
 
   v8-compile-cache-lib@3.0.1: {}
 
