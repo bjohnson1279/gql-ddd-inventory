@@ -1,6 +1,6 @@
-import { gql } from 'graphql-tag';
+import { parse } from 'graphql';
 
-export const crdtTypeDefs = gql`
+export const crdtTypeDefs = parse(`
   type CrdtRegionEntry {
     regionId: String!
     count: Int!
@@ -37,4 +37,4 @@ export const crdtTypeDefs = gql`
       decrements: [CrdtRegionEntryInput!]!
     ): CrdtReplicaState!
   }
-`;
+`);
