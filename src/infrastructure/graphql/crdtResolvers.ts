@@ -19,7 +19,7 @@ const fallbackStore = new Map<string, CrdtReplicaRecord>();
 const initializedClients = new WeakSet<object>();
 
 function getTenantId(context: any): string {
-  const tenantId = context?.user?.tenantId || context?.tenantId;
+  const tenantId = context?.auth?.tenantId || context?.user?.tenantId || context?.tenantId;
   if (!tenantId) {
     throw new Error('Authentication required for CRDT replication operations');
   }

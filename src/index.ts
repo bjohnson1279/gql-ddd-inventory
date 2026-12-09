@@ -23,6 +23,10 @@ import { createCanonicalRouter } from './infrastructure/http/canonicalRouter';
 import { closeCanonicalRuntime, getCanonicalRuntime, loadCanonicalStorageConfig } from './infrastructure/canonical/CanonicalStorageRuntime';
 import { typeDefs } from './infrastructure/graphql/typeDefs';
 import { resolvers } from './infrastructure/graphql/resolvers';
+import { crdtTypeDefs } from './infrastructure/graphql/crdtTypeDefs';
+import { crdtResolvers } from './infrastructure/graphql/crdtResolvers';
+import { autonomousTypeDefs } from './infrastructure/graphql/autonomousTypeDefs';
+import { autonomousResolvers } from './infrastructure/graphql/autonomousResolvers';
 import { shopifyWebhookHandler } from './infrastructure/webhooks/shopifyWebhookHandler';
 import { createDataLoaders } from './infrastructure/graphql/dataloaders';
 import { depthLimitRule, complexityLimitRule } from './infrastructure/graphql/guardrails';
@@ -277,7 +281,10 @@ async function startApolloServer() {
   const app = express();
   const httpServer = createServer(app);
 
-  const schema = makeExecutableSchema({ typeDefs, resolvers });
+  const schema = makeExecutableSchema({
+    typeDefs: [typeDefs, crdtTypeDefs, autonomousTypeDefs],
+    resolvers: [resolvers, crdtResolvers, autonomousResolvers],
+  });
 
   const serverCleanup = setupWebSocketServer(httpServer, schema);
 
