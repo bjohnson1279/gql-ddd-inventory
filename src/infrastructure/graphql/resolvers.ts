@@ -5,6 +5,8 @@ import { pubsub } from './pubsub';
 import * as crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { DataLoaders } from './dataloaders';
+import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
+import { asCycleCountAuthError, canonicalCycleCounts, unwrapCycleCountResult } from './canonicalCycleCounts';
 import { logisticsService } from '../../domain/shipping/logisticsService';
 import { erpIntegrationService } from '../../domain/integrations/erpIntegrationService';
 import { AuditProcessorService } from '../../application/services/AuditProcessorService';
@@ -571,6 +573,7 @@ export interface GraphQLContext {
   };
   prisma?: PrismaClient;
   loaders?: DataLoaders;
+  canonicalStorage?: CanonicalStorageRuntime | null;
 }
 
 function publishStockChange(tenantId: string, item: any) {
@@ -1636,6 +1639,16 @@ export const resolvers = {
       },
     // --- Item 15 Queries ---
     getCycleCounts: async (_: any, { tenantId }: { tenantId: string }, context: GraphQLContext) => {
+      const canonical = canonicalCycleCounts(context);
+      if (canonical) {
+        let auth: { tenantId: string };
+        try {
+          auth = enforcePermission(context, 'inventory', 'view', tenantId);
+        } catch (err) {
+          asCycleCountAuthError(err);
+        }
+        return unwrapCycleCountResult(await canonical.list(auth!.tenantId));
+      }
       const auth = enforcePermission(context, 'inventory', 'view', tenantId);
       const rows = await prisma.cycleCountRecordModel.findMany({
         where: { tenantId: auth.tenantId },
@@ -3266,6 +3279,17 @@ export const resolvers = {
 
     // --- Item 15 Mutations ---
     startCycleCount: async (_: any, args: any, context: GraphQLContext) => {
+      const canonical = canonicalCycleCounts(context);
+      if (canonical) {
+        // The tenant comes from the token; a tenantId argument naming another tenant is FORBIDDEN.
+        let auth: { tenantId: string; actorId: string };
+        try {
+          auth = enforcePermission(context, 'inventory', 'count', args.tenantId);
+        } catch (err) {
+          asCycleCountAuthError(err);
+        }
+        return unwrapCycleCountResult(await canonical.start(auth!.tenantId, args, auth!.actorId));
+      }
       const auth = enforcePermission(context, 'inventory', 'count', args.tenantId);
       const record = await prisma.cycleCountRecordModel.create({
         data: {
@@ -3289,8 +3313,20 @@ export const resolvers = {
         createdAt: record.createdAt.toISOString(),
       };
     },
-    submitCycleCount: async (_: any, { id, countedLines }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'inventory', 'count');
+    submitCycleCount: async (_: any, { id, countedLines, tenantId }: any, context: GraphQLContext) => {
+      const canonical = canonicalCycleCounts(context);
+      if (canonical) {
+        // Only a PENDING count owned by the token's tenant reconciles stock (NOT_FOUND / CONFLICT otherwise).
+        let auth: { tenantId: string };
+        try {
+          auth = enforcePermission(context, 'inventory', 'count', tenantId);
+        } catch (err) {
+          asCycleCountAuthError(err);
+        }
+        unwrapCycleCountResult(await canonical.submit(auth!.tenantId, { id, countedLines }));
+        return true;
+      }
+      const legacyAuth = enforcePermission(context, 'inventory', 'count', tenantId);
       const lines = Array.isArray(countedLines) ? countedLines : [];
       for (const line of lines) {
         const sku = line.sku;
@@ -3304,7 +3340,7 @@ export const resolvers = {
         }
       }
       await prisma.cycleCountRecordModel.updateMany({
-        where: { id },
+        where: { id, tenantId: legacyAuth.tenantId },
         data: { status: 'COMPLETED' },
       });
       return true;
