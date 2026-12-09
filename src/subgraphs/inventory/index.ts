@@ -9,6 +9,8 @@ import { cycleCountTypeDefs } from '../../infrastructure/graphql/cycleCountTypeD
 import { cycleCountResolvers } from '../../infrastructure/graphql/cycleCountResolvers';
 import { crdtTypeDefs } from '../../infrastructure/graphql/crdtTypeDefs';
 import { crdtResolvers } from '../../infrastructure/graphql/crdtResolvers';
+import { autonomousTypeDefs } from '../../infrastructure/graphql/autonomousTypeDefs';
+import { autonomousResolvers } from '../../infrastructure/graphql/autonomousResolvers';
 import { supplierPortalTypeDefs } from '../../infrastructure/graphql/supplierPortalTypeDefs';
 import { supplierPortalResolvers } from '../../infrastructure/graphql/supplierPortalResolvers';
 import { notificationTypeDefs } from '../../infrastructure/graphql/notificationTypeDefs';
@@ -1007,6 +1009,7 @@ const server = new ApolloServer({
     { typeDefs: reportTypeDefs, resolvers: reportResolvers as any },
     { typeDefs: cycleCountTypeDefs, resolvers: cycleCountResolvers as any },
     { typeDefs: crdtTypeDefs, resolvers: crdtResolvers as any },
+    { typeDefs: autonomousTypeDefs, resolvers: autonomousResolvers as any },
     { typeDefs: supplierPortalTypeDefs, resolvers: supplierPortalResolvers as any },
     { typeDefs: notificationTypeDefs, resolvers: notificationResolvers as any },
     { typeDefs: agingTypeDefs, resolvers: agingResolvers as any },
