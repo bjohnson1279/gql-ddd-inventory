@@ -5,6 +5,16 @@ import {
   CycleCountValidationError,
 } from './CanonicalCycleCountRepository';
 
+/**
+ * Cycle counts move to the shared schema only when STORAGE_MODE=canonical is set explicitly.
+ * The repository-wide default (canonical whenever DATABASE_URL is a postgres DSN) would switch
+ * existing Prisma deployments, such as docker-compose and the conformance stack, onto tables
+ * their database does not have.
+ */
+export function cycleCountsUseCanonicalStorage(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.STORAGE_MODE || '').trim().toLowerCase() === 'canonical';
+}
+
 export interface CycleCountHandlerResult {
   status: number;
   body: any;
