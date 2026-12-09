@@ -3,7 +3,7 @@ import {
   CanonicalCycleCountHandler,
   CycleCountHandlerResult,
 } from '../canonical/CanonicalCycleCountHandler';
-import { CanonicalStorageRuntime, getCanonicalRuntime } from '../canonical/CanonicalStorageRuntime';
+import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
 
 const CODES: Record<number, string> = {
   400: 'BAD_USER_INPUT',
@@ -14,13 +14,14 @@ const CODES: Record<number, string> = {
 };
 
 /**
- * Returns the canonical cycle-count handler when STORAGE_MODE=canonical, otherwise null.
- * The Apollo context already carries the runtime; resolvers called without it fall back to env.
+ * Returns the canonical cycle-count handler when the request context carries a canonical runtime
+ * (src/index.ts sets `canonicalStorage: getCanonicalRuntime()`, which is null unless
+ * STORAGE_MODE resolves to canonical), otherwise null so the legacy path runs.
  */
 export function canonicalCycleCounts(context: {
   canonicalStorage?: CanonicalStorageRuntime | null;
-}): CanonicalCycleCountHandler | null {
-  const runtime = context && 'canonicalStorage' in context ? context.canonicalStorage : getCanonicalRuntime();
+} | undefined): CanonicalCycleCountHandler | null {
+  const runtime = context?.canonicalStorage ?? null;
   return runtime ? new CanonicalCycleCountHandler(runtime.cycleCounts) : null;
 }
 
