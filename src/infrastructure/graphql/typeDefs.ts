@@ -1333,8 +1333,8 @@ export const typeDefs = `#graphql
     syncERPJournal(input: JSON): JSON!
 
     # --- Item 15: Operational Depth ---
-    startCycleCount(tenantId: ID!, name: String!, abcClass: String, zone: String, isBlindCount: Boolean): CycleCount!
-    submitCycleCount(id: ID!, countedLines: JSON!): Boolean!
+    startCycleCount(tenantId: ID!, name: String!, abcClass: String, zone: String, isBlindCount: Boolean, locationId: ID): CycleCount!
+    submitCycleCount(id: ID!, countedLines: JSON!, tenantId: ID): Boolean!
     submitASN(tenantId: ID!, poId: ID!, supplierId: ID!, expectedArrivalDate: String!, lines: [ASNLineInput!]!): ASN!
     markNotificationRead(id: ID!): Boolean!
   }

@@ -6,6 +6,7 @@ import {
 import { CanonicalJournalsOutboxRepository } from './CanonicalJournalsOutboxRepository';
 import { CanonicalIdentityRepository } from './CanonicalIdentityRepository';
 import { CanonicalExtendedFeaturesRepository } from './CanonicalExtendedFeaturesRepository';
+import { CanonicalCycleCountRepository } from './CanonicalCycleCountRepository';
 
 const SCHEMA_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED_SCHEMAS = new Set(['public', 'pg_catalog', 'information_schema']);
@@ -50,6 +51,7 @@ export class CanonicalStorageRuntime {
   public readonly journalsOutbox: CanonicalJournalsOutboxRepository;
   public readonly identity: CanonicalIdentityRepository;
   public readonly extendedFeatures: CanonicalExtendedFeaturesRepository;
+  public readonly cycleCounts: CanonicalCycleCountRepository;
   private readonly closeFn?: () => Promise<void>;
 
   constructor(pool: CanonicalPool, schema: string = 'inventory', closeFn?: () => Promise<void>) {
@@ -58,6 +60,7 @@ export class CanonicalStorageRuntime {
     this.journalsOutbox = new CanonicalJournalsOutboxRepository(pool, schema);
     this.identity = new CanonicalIdentityRepository(pool, schema);
     this.extendedFeatures = new CanonicalExtendedFeaturesRepository(pool, schema);
+    this.cycleCounts = new CanonicalCycleCountRepository(pool, schema);
     this.closeFn = closeFn;
   }
 
