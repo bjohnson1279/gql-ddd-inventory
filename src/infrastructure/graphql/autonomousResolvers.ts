@@ -24,7 +24,7 @@ const fallbackLogs = new Map<string, AutonomousExecutionLogRecord>();
 const initializedClients = new WeakSet<object>();
 
 function getTenantId(context: any): string {
-  const tenantId = context?.user?.tenantId || context?.tenantId;
+  const tenantId = context?.auth?.tenantId || context?.user?.tenantId || context?.tenantId;
   if (!tenantId) {
     throw new Error('Authentication required for autonomous inventory operations');
   }
