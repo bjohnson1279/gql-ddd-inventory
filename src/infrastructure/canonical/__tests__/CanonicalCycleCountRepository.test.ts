@@ -4,7 +4,7 @@ import {
   CycleCountStateError,
   CycleCountValidationError,
 } from '../CanonicalCycleCountRepository';
-import { CanonicalCycleCountHandler } from '../CanonicalCycleCountHandler';
+import { CanonicalCycleCountHandler, cycleCountsUseCanonicalStorage } from '../CanonicalCycleCountHandler';
 import { CanonicalPool, CanonicalQueryClient } from '../CanonicalCatalogStockRepository';
 
 /**
@@ -150,5 +150,13 @@ describe('CanonicalCycleCountHandler', () => {
     expect((await handler.submit('t1', {})).status).toBe(400);
     expect((await handler.submit('t1', { id: 'cc-x', countedLines: [] })).status).toBe(404);
     expect(pool.connect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cycleCountsUseCanonicalStorage', () => {
+  test('requires an explicit STORAGE_MODE=canonical; a postgres DATABASE_URL alone keeps the legacy path', () => {
+    expect(cycleCountsUseCanonicalStorage({ DATABASE_URL: 'postgresql://u:p@db:5432/inventory' })).toBe(false);
+    expect(cycleCountsUseCanonicalStorage({ STORAGE_MODE: 'legacy', DATABASE_URL: 'postgresql://db/x' })).toBe(false);
+    expect(cycleCountsUseCanonicalStorage({ STORAGE_MODE: ' Canonical ' })).toBe(true);
   });
 });

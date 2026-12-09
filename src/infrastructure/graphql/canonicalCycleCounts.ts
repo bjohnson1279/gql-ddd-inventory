@@ -2,6 +2,7 @@ import { GraphQLError } from 'graphql';
 import {
   CanonicalCycleCountHandler,
   CycleCountHandlerResult,
+  cycleCountsUseCanonicalStorage,
 } from '../canonical/CanonicalCycleCountHandler';
 import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
 
@@ -14,13 +15,14 @@ const CODES: Record<number, string> = {
 };
 
 /**
- * Returns the canonical cycle-count handler when the request context carries a canonical runtime
- * (src/index.ts sets `canonicalStorage: getCanonicalRuntime()`, which is null unless
- * STORAGE_MODE resolves to canonical), otherwise null so the legacy path runs.
+ * Returns the canonical cycle-count handler when STORAGE_MODE=canonical is set explicitly and the
+ * request context carries the canonical runtime (src/index.ts sets
+ * `canonicalStorage: getCanonicalRuntime()`); otherwise null so the legacy path runs.
  */
 export function canonicalCycleCounts(context: {
   canonicalStorage?: CanonicalStorageRuntime | null;
 } | undefined): CanonicalCycleCountHandler | null {
+  if (!cycleCountsUseCanonicalStorage()) return null;
   const runtime = context?.canonicalStorage ?? null;
   return runtime ? new CanonicalCycleCountHandler(runtime.cycleCounts) : null;
 }
