@@ -75,44 +75,17 @@ describe('InventoryReconciledHandler', () => {
     );
   });
 
-  it('should fall back to default tenant-1 when ledger entry is not found', async () => {
+  it('does not notify any tenant when no ledger entry identifies the SKU', async () => {
     (prisma.ledgerEntry.findFirst as jest.Mock).mockResolvedValue(null);
-    (prisma.notification.create as jest.Mock).mockResolvedValue({});
-    (pubsub.publish as jest.Mock).mockResolvedValue(undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
     const handler = new InventoryReconciledHandler();
-    const event = new InventoryReconciledEvent('SKU-2', 'LOC-2', 5, 10, 5);
-    await handler.handle(event);
+    await handler.handle(new InventoryReconciledEvent('SKU-2', 'LOC-2', 5, 10, 5));
 
-    expect(consoleLogSpy).toHaveBeenCalledWith('[InventoryReconciledHandler] 📊 ACCOUNTING NOTIFIED: Variance of 5 recorded for SKU SKU-2.');
-    expect(prisma.ledgerEntry.findFirst).toHaveBeenCalledWith({
-      where: {
-        variant: {
-          sku: 'SKU-2'
-        }
-      }
-    });
-    expect(prisma.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        tenantId: 'tenant-1',
-        title: 'Inventory Reconciled',
-        message: 'Variance of 5 recorded for SKU SKU-2.',
-        type: 'info',
-        isRead: false
-      })
-    });
-    expect(pubsub.publish).toHaveBeenCalledWith(
-      'NOTIFICATION_CREATED_tenant-1',
-      expect.objectContaining({
-        notificationCreated: expect.objectContaining({
-          tenantId: 'tenant-1',
-          title: 'Inventory Reconciled',
-          message: 'Variance of 5 recorded for SKU SKU-2.',
-          type: 'info',
-          isRead: false
-        })
-      })
-    );
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+    expect(pubsub.publish).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('No tenant found for SKU SKU-2'));
+    warn.mockRestore();
   });
 
   it('should log an error if ledger entry fetch fails', async () => {

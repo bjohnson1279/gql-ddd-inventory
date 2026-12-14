@@ -595,6 +595,14 @@ function publishStockChange(tenantId: string, item: any) {
  * Checks whether the authenticated user holds a specific resource:action permission.
  * Falls back to admin in test mode when no auth context is present.
  */
+/** Tenant used by Jest unit tests that call resolvers without an auth context. */
+const JEST_FIXTURE_TENANT_ID = 'tenant-1';
+
+/** True only inside a Jest worker with NODE_ENV=test, never in a running server. */
+export function isJestUnitTestRun(): boolean {
+  return process.env.NODE_ENV === 'test' && typeof process.env.JEST_WORKER_ID === 'string';
+}
+
 function enforcePermission(
   context: GraphQLContext, 
   resource: string, 
@@ -679,10 +687,12 @@ function enforcePermission(
     };
   }
 
-  // Safe fallback for Jest integration unit tests
-  if (process.env.NODE_ENV === 'test') {
+  // Unauthenticated calls are only tolerated inside Jest unit tests that call
+  // resolvers directly; NODE_ENV=test alone (e.g. a misconfigured deployment)
+  // does not open this path.
+  if (isJestUnitTestRun()) {
     return {
-      tenantId: tenantId || 'tenant-1',
+      tenantId: tenantId || JEST_FIXTURE_TENANT_ID,
       actorId: actorId || 'admin-user',
     };
   }
@@ -716,10 +726,11 @@ function enforceRole(context: GraphQLContext, allowedRoles: string[], tenantId?:
     };
   }
 
-  // Safe fallback for Jest integration unit tests which execute queries directly without tokens
-  if (process.env.NODE_ENV === 'test') {
+  // Unauthenticated calls are only tolerated inside Jest unit tests that call
+  // resolvers directly; see isJestUnitTestRun.
+  if (isJestUnitTestRun()) {
     return {
-      tenantId: tenantId || 'tenant-1',
+      tenantId: tenantId || JEST_FIXTURE_TENANT_ID,
       actorId: actorId || 'admin-user',
       role: 'admin'
     };
@@ -1847,8 +1858,8 @@ export const resolvers = {
       return await receivingService.analyzeInboundImage(auth.tenantId, base64Image, poId);
     },
     approveInboundScan: async (_: any, { id }: { id: string }, context: GraphQLContext) => {
-      enforcePermission(context, 'inventory', 'receive', 'warehouse_operator');
-      return await receivingService.approveInboundScan(id);
+      const auth = enforcePermission(context, 'inventory', 'receive', 'warehouse_operator');
+      return await receivingService.approveInboundScan(auth.tenantId, id);
     },
     createCustomRole: async (_: any, { tenantId, name, description, permissionIds }: any, context: GraphQLContext) => {
       enforcePermission(context, 'user', 'edit_role', tenantId);

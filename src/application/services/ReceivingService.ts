@@ -51,11 +51,14 @@ export class ReceivingService {
     return scan;
   }
 
-  async approveInboundScan(scanId: string): Promise<InboundScan> {
-    // Mock fetch from DB...
+  async approveInboundScan(tenantId: string, scanId: string): Promise<InboundScan> {
+    if (!tenantId) {
+      throw new Error('Tenant is required to approve an inbound scan.');
+    }
+    // Mock fetch from DB, scoped to the caller's tenant (never a default tenant).
     const scan = new InboundScan(
       scanId,
-      'tenant-1',
+      tenantId,
       null,
       's3://mock-bucket/inbound/' + scanId + '.jpg',
       new Dimensions(10, 10, 10),

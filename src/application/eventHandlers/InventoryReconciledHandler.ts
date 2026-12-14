@@ -15,7 +15,12 @@ export class InventoryReconciledHandler {
           }
         }
       });
-      const tenantId = ledgerEntry?.tenantId || 'tenant-1';
+      const tenantId = ledgerEntry?.tenantId;
+      if (!tenantId) {
+        // No tenant can be attributed to this SKU: do not notify a guessed tenant.
+        console.warn(`[InventoryReconciledHandler] No tenant found for SKU ${event.sku}; skipping notification`);
+        return;
+      }
 
       const id = crypto.randomUUID();
       const title = 'Inventory Reconciled';
