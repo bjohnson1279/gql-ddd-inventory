@@ -658,6 +658,9 @@ export const typeDefs = `#graphql
   }
 
   type Query {
+    approvalWorkflows(tenantId: ID): JSON
+    pendingApprovalRequests(tenantId: ID): JSON
+    approvalRequest(id: ID!, tenantId: ID): JSON
     roles(tenantId: ID!): [Role!]!
     permissions: [Permission!]!
     userEffectivePermissions(userId: ID!): [Permission!]!
@@ -920,6 +923,7 @@ export const typeDefs = `#graphql
     updateApprovalWorkflow(id: ID!, config: JSON!): JSON
     toggleApprovalWorkflow(id: ID!, isActive: Boolean!): Boolean!
     submitApprovalDecision(requestId: ID!, decision: String!, notes: String): JSON
+    openApprovalRequest(triggerEvent: String!, referenceType: String!, referenceId: ID!, payload: JSON, tenantId: ID): JSON
 
     createRma(input: CreateRmaInput!): Rma!
     authorizeRma(id: ID!): Boolean!
