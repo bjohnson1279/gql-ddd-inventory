@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { DataLoaders } from './dataloaders';
 import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
 import { asCycleCountAuthError, canonicalCycleCounts, unwrapCycleCountResult } from './canonicalCycleCounts';
+import { approvalError, canonicalApprovals, unwrapApprovalResult, withApprovalAuth } from './canonicalApprovals';
 import { logisticsService } from '../../domain/shipping/logisticsService';
 import { erpIntegrationService } from '../../domain/integrations/erpIntegrationService';
 import { AuditProcessorService } from '../../application/services/AuditProcessorService';
@@ -603,6 +604,15 @@ export function isJestUnitTestRun(): boolean {
   return process.env.NODE_ENV === 'test' && typeof process.env.JEST_WORKER_ID === 'string';
 }
 
+/** Legacy (Prisma) workflows are looked up by id; refuse one that belongs to another tenant. */
+async function assertLegacyWorkflowTenant(context: GraphQLContext, workflowId: string, tenantId: string): Promise<void> {
+  const db: any = context.prisma || prisma;
+  const workflow = await db.approvalWorkflow.findUnique({ where: { id: workflowId } });
+  if (!workflow || workflow.tenantId !== tenantId) {
+    throw new Error('Workflow not found');
+  }
+}
+
 function enforcePermission(
   context: GraphQLContext, 
   resource: string, 
@@ -784,6 +794,29 @@ export const resolvers = {
     }
   },
   Query: {
+    // Approvals: tenant from the verified token; STORAGE_MODE=canonical reads inventory.approval_*.
+    approvalWorkflows: async (_: any, { tenantId }: { tenantId?: string }, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.listWorkflows(auth.tenantId));
+      const useCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
+      return await useCase.listWorkflows(auth.tenantId);
+    },
+    pendingApprovalRequests: async (_: any, { tenantId }: { tenantId?: string }, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.listPending(auth.tenantId));
+      return await approvalWorkflowService.listPendingRequests(auth.tenantId);
+    },
+    approvalRequest: async (_: any, { id, tenantId }: { id: string; tenantId?: string }, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.getRequest(auth.tenantId, id));
+      const useCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
+      const found = await useCase.getApprovalRequest(id);
+      if (!found || found.tenantId !== auth.tenantId) throw approvalError(404, 'Approval request not found');
+      return found;
+    },
     roles: async (_: any, { tenantId }: { tenantId: string }, context: GraphQLContext) => {
       enforcePermission(context, 'user', 'view', tenantId);
       const manageRolesUseCase = new (require('../../application/useCases/ManageRoles').ManageRolesUseCase)(context.prisma || prisma);
@@ -1887,24 +1920,68 @@ export const resolvers = {
       return await manageRolesUseCase.removeRolesFromUser(userId, roleIds);
     },
     createApprovalWorkflow: async (_: any, { tenantId, name, triggerEvent, config }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'approval', 'configure', tenantId);
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'configure', tenantId));
+        unwrapApprovalResult(await canonical.createWorkflow(auth.tenantId, auth.actorId, { name, triggerEvent, config }));
+        return true;
+      }
+      const auth = enforcePermission(context, 'approval', 'configure', tenantId);
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
-      return await manageApprovalWorkflowsUseCase.createWorkflow(tenantId, name, triggerEvent, config);
+      const parsedConfig = typeof config === 'string' ? JSON.parse(config) : config;
+      await manageApprovalWorkflowsUseCase.createWorkflow(auth.tenantId, name, triggerEvent, parsedConfig);
+      return true;
     },
     updateApprovalWorkflow: async (_: any, { id, config }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'approval', 'configure');
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'configure'));
+        return unwrapApprovalResult(await canonical.updateWorkflow(auth.tenantId, id, { config }));
+      }
+      const auth = enforcePermission(context, 'approval', 'configure');
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
+      await assertLegacyWorkflowTenant(context, id, auth.tenantId);
       return await manageApprovalWorkflowsUseCase.updateWorkflow(id, config);
     },
     toggleApprovalWorkflow: async (_: any, { id, isActive }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'approval', 'configure');
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'configure'));
+        unwrapApprovalResult(await canonical.setWorkflowActive(auth.tenantId, id, Boolean(isActive)));
+        return true;
+      }
+      const auth = enforcePermission(context, 'approval', 'configure');
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
-      return await manageApprovalWorkflowsUseCase.toggleWorkflow(id, isActive);
+      await assertLegacyWorkflowTenant(context, id, auth.tenantId);
+      await manageApprovalWorkflowsUseCase.toggleWorkflow(id, isActive);
+      return true;
+    },
+    openApprovalRequest: async (_: any, args: any, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', args.tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.openRequest(auth.tenantId, auth.actorId, args));
+      const result = await approvalWorkflowService.evaluateAndIntercept(
+        auth.tenantId, args.triggerEvent, args.referenceType, String(args.referenceId), auth.actorId, args.payload || {}
+      );
+      return result.intercepted ? { id: result.requestId, ...result } : result;
     },
     submitApprovalDecision: async (_: any, { requestId, decision, notes }: any, context: GraphQLContext) => {
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'approve'));
+        const decided = unwrapApprovalResult(await canonical.decide(auth.tenantId, auth.actorId, requestId, { decision, notes }));
+        if (decided.status === 'APPROVED' && decided.referenceType === 'PurchaseOrder') {
+          require('./pubsub').pubsub.publish('PO_APPROVED', { referenceId: decided.referenceId });
+        }
+        return decided;
+      }
       const auth = enforcePermission(context, 'approval', 'approve');
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
-      
+      const existing = await manageApprovalWorkflowsUseCase.getApprovalRequest(requestId);
+      if (!existing || existing.tenantId !== auth.tenantId) {
+        throw new Error(`Approval request ${requestId} not found.`);
+      }
+
       const result = await manageApprovalWorkflowsUseCase.submitDecision(requestId, auth.actorId, decision, notes);
       
       // If approved, trigger deferred action based on referenceType
