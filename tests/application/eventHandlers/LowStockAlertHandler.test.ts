@@ -93,21 +93,16 @@ describe('LowStockAlertHandler', () => {
     );
   });
 
-  it('should use default tenant-1 if ledgerEntry is not found', async () => {
+  it('does not notify any tenant when no ledger entry identifies the SKU', async () => {
     (prisma.ledgerEntry.findFirst as jest.Mock).mockResolvedValueOnce(null);
+    (prisma.notification.create as jest.Mock).mockClear();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
     const handler = new LowStockAlertHandler();
-    const event = new LowStockAlertEvent('SKU-NO-LEDGER', 'LOC-X', 2);
+    await handler.handle(new LowStockAlertEvent('SKU-NO-LEDGER', 'LOC-X', 2));
 
-    await handler.handle(event);
-
-    expect(prisma.notification.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          tenantId: 'tenant-1',
-          message: 'SKU SKU-NO-LEDGER at location LOC-X dropped to 2 items!',
-        })
-      })
-    );
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('No tenant found for SKU SKU-NO-LEDGER'));
+    warn.mockRestore();
   });
 });

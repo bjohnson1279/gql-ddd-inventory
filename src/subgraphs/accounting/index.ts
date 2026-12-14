@@ -2,10 +2,10 @@ import { ApolloServer } from '@apollo/server';
 import { startStandaloneServer } from '@apollo/server/standalone';
 import { buildSubgraphSchema } from '@apollo/subgraph';
 import { parse } from 'graphql';
+import { resolveContextAuth } from '../../infrastructure/auth/tenantToken';
 import { resolvers } from '../../infrastructure/graphql/resolvers';
 import { globalPrisma, getTenantPrisma } from '../../infrastructure/persistence/prismaClient';
 import { createDataLoaders } from '../../infrastructure/graphql/dataloaders';
-import jwt from 'jsonwebtoken';
 import { depthLimitRule, complexityLimitRule } from '../../infrastructure/graphql/guardrails';
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim() === '') {
@@ -177,15 +177,8 @@ async function start() {
   const { url } = await startStandaloneServer(server, {
     listen: { port: PORT },
     context: async ({ req }) => {
-      const authHeader = req.headers.authorization || req.headers.Authorization || '';
-      let auth: any = undefined;
-      if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.substring(7);
-        try {
-          // Security fix: explicitly restrict allowed algorithms to prevent algorithm confusion attacks
-          auth = jwt.verify(token, JWT_SECRET as string, { algorithms: ['HS256'] }) as any;
-        } catch (err) {}
-      }
+      // Tenantless tokens are refused (401); there is no default tenant.
+      const auth: any = resolveContextAuth(req.headers.authorization || req.headers.Authorization, JWT_SECRET as string);
       const tenantId = auth?.tenantId;
       const activePrisma = tenantId ? getTenantPrisma(globalPrisma, tenantId) : globalPrisma;
       return {

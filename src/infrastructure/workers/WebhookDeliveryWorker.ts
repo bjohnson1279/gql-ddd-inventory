@@ -125,10 +125,10 @@ export class WebhookDeliveryWorker {
 
           // Get tenantId from subscription if available
           const subscription: any = subscriptionMap.get(delivery.subscriptionId);
-          const tenantId = subscription ? subscription.tenantId : 'default-tenant';
+          const tenantId: string | undefined = (delivery as any).tenantId || subscription?.tenantId;
 
-          // Publish failed webhook event to subscribers
-          try {
+          // Publish failed webhook event to the owning tenant's subscribers only
+          if (tenantId) try {
             const { pubsub } = require('../graphql/pubsub');
             pubsub.publish(`WEBHOOK_FAILED_${tenantId}`, {
               webhookDeliveryFailed: {

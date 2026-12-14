@@ -3,6 +3,7 @@ import { eventBus } from '../graphql/resolvers';
 import { ProductVariantId } from '../../domain/valueObjects/ProductVariantId';
 import { InventoryDecremented, LowStockAlertEvent, InventoryReconciledEvent, ShopifyStockSyncRequested } from '../../domain/events/InventoryEvents';
 import { runWithTrace, generateTraceId } from '../telemetry/traceContext';
+import { normalizeTenantId } from '../auth/tenantToken';
 
 export function deserializeEvent(eventType: string, payloadStr: string): any {
   const payload = JSON.parse(payloadStr);
@@ -57,6 +58,12 @@ export function deserializeEvent(eventType: string, payloadStr: string): any {
     if (event.occurredAt) event.occurredAt = new Date(event.occurredAt);
     return event;
   }
+}
+
+/** Reads an event's tenant from its payload; tenantId may be a string or a { value } value object. */
+export function extractEventTenantId(payload: any): string | undefined {
+  const raw = payload?.tenantId;
+  return normalizeTenantId(raw && typeof raw === 'object' ? raw.value : raw);
 }
 
 export class OutboxWorker {
@@ -118,35 +125,39 @@ export class OutboxWorker {
             eventBus.publish(domainEvent);
           });
 
-          // Enqueue webhooks for active subscriptions matching tenant and event type
-          let eventTenantId = 'tenant-1';
+          // Enqueue webhooks for active subscriptions matching tenant and event type.
+          // An event that names no tenant gets no webhook fan-out (never a default tenant).
+          let eventTenantId: string | undefined;
           try {
-            const payloadObj = JSON.parse(event.payload);
-            eventTenantId = payloadObj?.tenantId || (payloadObj?.tenantId && typeof payloadObj.tenantId === 'object' ? payloadObj.tenantId.value : payloadObj?.tenantId) || 'tenant-1';
+            eventTenantId = extractEventTenantId(JSON.parse(event.payload));
           } catch (e) {}
 
-          const subscriptions = await prisma.webhookSubscription.findMany({
-            where: {
-              tenantId: eventTenantId,
-              isActive: true,
-              eventTypes: {
-                has: event.eventType
-              }
-            }
-          });
-
-          if (subscriptions.length > 0) {
-            await prisma.webhookDelivery.createMany({
-              data: subscriptions.map((sub: any) => ({
+          if (!eventTenantId) {
+            console.warn(`[OutboxWorker] Outbox event ${event.id} (${event.eventType}) has no tenantId; skipping webhook fan-out`);
+          } else {
+            const subscriptions = await prisma.webhookSubscription.findMany({
+              where: {
                 tenantId: eventTenantId,
-                subscriptionId: sub.id,
-                eventType: event.eventType,
-                payload: event.payload,
-                status: 'Pending',
-                attempts: 0,
-                nextAttemptAt: new Date()
-              }))
+                isActive: true,
+                eventTypes: {
+                  has: event.eventType
+                }
+              }
             });
+
+            if (subscriptions.length > 0) {
+              await prisma.webhookDelivery.createMany({
+                data: subscriptions.map((sub: any) => ({
+                  tenantId: eventTenantId,
+                  subscriptionId: sub.id,
+                  eventType: event.eventType,
+                  payload: event.payload,
+                  status: 'Pending',
+                  attempts: 0,
+                  nextAttemptAt: new Date()
+                }))
+              });
+            }
           }
 
           processedIds.push(event.id);
