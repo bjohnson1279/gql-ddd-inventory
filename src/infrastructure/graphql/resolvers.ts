@@ -1969,7 +1969,10 @@ export const resolvers = {
       const canonical = canonicalApprovals(context);
       if (canonical) {
         const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'approve'));
-        const decided = unwrapApprovalResult(await canonical.decide(auth.tenantId, auth.actorId, requestId, { decision, notes }));
+        // The decider must hold one of the current step's approverRoles; roles come only from the token.
+        const roles = [context.auth?.role, ...(Array.isArray(context.auth?.roles) ? context.auth!.roles : [])]
+          .filter((r): r is string => typeof r === 'string' && r !== '');
+        const decided = unwrapApprovalResult(await canonical.decide(auth.tenantId, auth.actorId, roles, requestId, { decision, notes }));
         if (decided.status === 'APPROVED' && decided.referenceType === 'PurchaseOrder') {
           require('./pubsub').pubsub.publish('PO_APPROVED', { referenceId: decided.referenceId });
         }

@@ -143,7 +143,14 @@ export class CanonicalApprovalHandler {
     }
   }
 
-  async decide(authTenantId: Id, actorId: Id, requestId: string, input: any): Promise<ApprovalHandlerResult> {
+  /** `actorRoles` must come from the verified token; a role in the input is ignored. */
+  async decide(
+    authTenantId: Id,
+    actorId: Id,
+    actorRoles: readonly string[],
+    requestId: string,
+    input: any
+  ): Promise<ApprovalHandlerResult> {
     const denied = CanonicalApprovalHandler.denied(authTenantId, input, actorId ?? null);
     if (denied) return denied;
     try {
@@ -151,6 +158,7 @@ export class CanonicalApprovalHandler {
         tenantId: authTenantId as string,
         requestId,
         deciderId: actorId as string,
+        deciderRoles: actorRoles,
         decision: input?.decision,
         notes: typeof input?.notes === 'string' ? input.notes : null,
       });
