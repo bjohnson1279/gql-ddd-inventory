@@ -93,3 +93,33 @@ describe('Approval Resolvers', () => {
     });
   });
 });
+
+describe('Mutation.submitApprovalDecision with STORAGE_MODE=canonical', () => {
+  const prev = process.env.STORAGE_MODE;
+  beforeEach(() => { process.env.STORAGE_MODE = 'canonical'; });
+  afterEach(() => {
+    if (prev === undefined) delete process.env.STORAGE_MODE; else process.env.STORAGE_MODE = prev;
+  });
+
+  const contextFor = (auth: any, decide: jest.Mock) => ({ auth, canonicalStorage: { approvals: { decide } } as any });
+
+  it('passes the token role and roles claim to the repository, never a role from the arguments', async () => {
+    const decide = jest.fn().mockResolvedValue({ id: 'ar-1', status: 'PENDING', referenceType: 'PurchaseOrder' });
+    const auth = { tenantId: 't-1', actorId: 'u-mgr', role: 'warehouse_manager', roles: ['FINANCE'], permissions: ['approval:approve'] };
+    await (resolvers.Mutation as any).submitApprovalDecision(null, { requestId: 'ar-1', decision: 'APPROVED' }, contextFor(auth, decide));
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId: 't-1', requestId: 'ar-1', deciderId: 'u-mgr', deciderRoles: ['warehouse_manager', 'FINANCE'],
+    }));
+  });
+
+  it('maps a decider without the step role to FORBIDDEN with http status 403', async () => {
+    const { ApprovalForbiddenError } = require('../../../src/infrastructure/canonical/CanonicalApprovalRepository');
+    const decide = jest.fn().mockRejectedValue(new ApprovalForbiddenError('Step 1 of this approval request can only be decided by: MANAGER'));
+    const auth = { tenantId: 't-1', actorId: 'u-clerk', role: 'clerk', permissions: ['approval:approve'] };
+    const err = await (resolvers.Mutation as any)
+      .submitApprovalDecision(null, { requestId: 'ar-1', decision: 'APPROVED' }, contextFor(auth, decide))
+      .catch((e: any) => e);
+    expect(err.extensions).toEqual({ code: 'FORBIDDEN', http: { status: 403 } });
+    expect(decide.mock.calls[0][0].deciderRoles).toEqual(['clerk']);
+  });
+});

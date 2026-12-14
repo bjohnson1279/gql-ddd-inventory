@@ -34,7 +34,7 @@ export class ApprovalConflictError extends Error {
   }
 }
 
-/** The requester tried to decide their own request (HTTP 403). */
+/** The requester tried to decide their own request, or the decider lacks the step's role (HTTP 403). */
 export class ApprovalForbiddenError extends Error {
   constructor(message: string) {
     super(message);
@@ -190,6 +190,24 @@ export function approvalThresholdsMet(config: ApprovalConfig, payload: Record<st
       case '!=': return value !== c.value;
       default: return false;
     }
+  });
+}
+
+function normalizeRole(role: unknown): string {
+  return typeof role === 'string' ? role.trim().toUpperCase() : '';
+}
+
+/**
+ * True when any of the decider's roles is one of the step's approverRoles. Roles compare trimmed
+ * and case-insensitively, so a token role `warehouse_manager` matches a step role
+ * `WAREHOUSE_MANAGER`. No role is implicitly an approver, admin included: a step names every role
+ * that may decide it.
+ */
+export function deciderHoldsStepRole(step: ApprovalStep | undefined, deciderRoles: readonly unknown[]): boolean {
+  const allowed = new Set((step?.approverRoles ?? []).map(normalizeRole).filter(Boolean));
+  return deciderRoles.some((r) => {
+    const role = normalizeRole(r);
+    return role !== '' && allowed.has(role);
   });
 }
 
@@ -507,11 +525,17 @@ export class CanonicalApprovalRepository {
    * Records one person's decision on the current step and advances the request. A rejection
    * closes the request; an approval closes the step once it has requiredCount approvals, and the
    * request once its last step closes.
+   *
+   * `deciderRoles` are the roles on the decider's verified token. The decider must hold one of the
+   * current step's approverRoles (403 otherwise). The check runs on the row locked FOR UPDATE, so
+   * it is made against the step the decision is recorded on even when another decision advances
+   * the request concurrently.
    */
   async decide(params: {
     tenantId: string;
     requestId: string;
     deciderId: string;
+    deciderRoles: readonly string[];
     decision: unknown;
     notes?: string | null;
   }): Promise<CanonicalApprovalRequest> {
@@ -532,8 +556,14 @@ export class CanonicalApprovalRepository {
         if (req.decisions.some((d) => d.deciderId === params.deciderId)) {
           throw new ApprovalConflictError('You have already decided this approval request');
         }
-
         const stepIndex = req.currentStep;
+        if (!deciderHoldsStepRole(req.steps[stepIndex], params.deciderRoles ?? [])) {
+          const needed = (req.steps[stepIndex]?.approverRoles ?? []).join(', ');
+          throw new ApprovalForbiddenError(
+            `Step ${stepIndex + 1} of this approval request can only be decided by: ${needed}`
+          );
+        }
+
         await client.query(
           `INSERT INTO ${this.tbl('approval_decisions')}
              (tenant_id, id, request_id, step_index, decider_id, decision, notes)

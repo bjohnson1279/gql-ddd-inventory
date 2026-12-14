@@ -4,6 +4,7 @@ import {
   ApprovalValidationError,
   CanonicalApprovalRepository,
   approvalThresholdsMet,
+  deciderHoldsStepRole,
   normalizeApprovalConfig,
   normalizeApprovalDecision,
 } from '../CanonicalApprovalRepository';
@@ -132,7 +133,7 @@ describe('CanonicalApprovalRepository', () => {
       { rows: [requestRow('PENDING', 1)] }, { rows: [decisionRow()] },
     ]);
     const repo = new CanonicalApprovalRepository(pool);
-    const req = await repo.decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-mgr', decision: 'APPROVE', notes: 'ok' });
+    const req = await repo.decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-mgr', deciderRoles: ['manager'], decision: 'APPROVE', notes: 'ok' });
     expect([req.status, req.currentStep, req.decisions.length]).toEqual(['PENDING', 1, 1]);
     expect(calls.find((c) => c.sql.includes('FROM "inventory"."approval_requests"'))!.sql).toContain('FOR UPDATE');
     const update = calls.find((c) => c.sql.includes('UPDATE "inventory"."approval_requests"'))!;
@@ -142,21 +143,43 @@ describe('CanonicalApprovalRepository', () => {
       { rows: [requestRow('PENDING', 1)] }, { rows: [decisionRow()] }, { rows: [] }, { rows: [] },
       { rows: [requestRow('APPROVED', 1)] }, { rows: [decisionRow(), decisionRow('u-fin', 1)] },
     ]);
-    const done = await new CanonicalApprovalRepository(last.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-fin', decision: 'APPROVED' });
+    const done = await new CanonicalApprovalRepository(last.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-fin', deciderRoles: ['FINANCE'], decision: 'APPROVED' });
     expect(done.status).toBe('APPROVED');
     expect(last.calls.find((c) => c.sql.includes('UPDATE "inventory"."approval_requests"'))!.params!.slice(2, 5)).toEqual(['APPROVED', 1, true]);
   });
 
   test('decide refuses the requester, a repeat decider and a closed request', async () => {
     const self = makeMockPool([{ rows: [requestRow()] }, { rows: [] }]);
-    await expect(new CanonicalApprovalRepository(self.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-req', decision: 'APPROVED' }))
+    await expect(new CanonicalApprovalRepository(self.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-req', deciderRoles: ['MANAGER'], decision: 'APPROVED' }))
       .rejects.toBeInstanceOf(ApprovalForbiddenError);
     const again = makeMockPool([{ rows: [requestRow('PENDING', 1)] }, { rows: [decisionRow()] }]);
-    await expect(new CanonicalApprovalRepository(again.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-mgr', decision: 'APPROVED' }))
+    await expect(new CanonicalApprovalRepository(again.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-mgr', deciderRoles: ['MANAGER', 'FINANCE'], decision: 'APPROVED' }))
       .rejects.toBeInstanceOf(ApprovalConflictError);
     const closed = makeMockPool([{ rows: [requestRow('REJECTED')] }, { rows: [] }]);
-    await expect(new CanonicalApprovalRepository(closed.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-fin', decision: 'APPROVED' }))
+    await expect(new CanonicalApprovalRepository(closed.pool).decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-fin', deciderRoles: ['FINANCE'], decision: 'APPROVED' }))
       .rejects.toBeInstanceOf(ApprovalConflictError);
+  });
+
+  test('decide refuses a decider who holds none of the current step roles, and writes nothing', async () => {
+    for (const [roles, decision] of [[['FINANCE'], 'APPROVED'], [['admin'], 'REJECTED'], [[], 'APPROVED']] as const) {
+      const { pool, calls } = makeMockPool([{ rows: [requestRow()] }, { rows: [] }]);
+      const err = await new CanonicalApprovalRepository(pool)
+        .decide({ tenantId: 't1', requestId: 'ar-1', deciderId: 'u-other', deciderRoles: roles, decision })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(ApprovalForbiddenError);
+      expect(err.message).toContain('MANAGER');
+      expect(calls.some((c) => c.sql.includes('INSERT INTO') || c.sql.includes('UPDATE "'))).toBe(false);
+      expect(calls.map((c) => c.sql)).toContain('ROLLBACK');
+    }
+  });
+
+  test('step roles match trimmed and case-insensitively, and only listed roles qualify', () => {
+    const step = { approverRoles: ['WAREHOUSE_MANAGER', ' Finance '], requiredCount: 1, timeoutHours: 0 };
+    expect(deciderHoldsStepRole(step, ['warehouse_manager'])).toBe(true);
+    expect(deciderHoldsStepRole(step, ['viewer', 'FINANCE'])).toBe(true);
+    expect(deciderHoldsStepRole(step, ['admin'])).toBe(false);
+    expect(deciderHoldsStepRole(step, ['', 42 as any])).toBe(false);
+    expect(deciderHoldsStepRole(undefined, ['admin'])).toBe(false);
   });
 });
 
@@ -165,9 +188,14 @@ describe('CanonicalApprovalHandler', () => {
     const { pool } = makeMockPool([{ rows: [] }]);
     const handler = new CanonicalApprovalHandler(new CanonicalApprovalRepository(pool));
     expect((await handler.createWorkflow('t1', 'u1', { tenantId: 't2' })).status).toBe(403);
-    expect((await handler.decide('t1', null, 'ar-1', { decision: 'APPROVED' })).status).toBe(401);
+    expect((await handler.decide('t1', null, ['MANAGER'], 'ar-1', { decision: 'APPROVED' })).status).toBe(401);
     expect((await handler.listPending('')).status).toBe(401);
-    expect((await handler.decide('t1', 'u1', 'ar-1', { decision: 'MAYBE' })).status).toBe(400);
-    expect((await handler.decide('t1', 'u1', 'missing', { decision: 'APPROVED' })).status).toBe(404);
+    expect((await handler.decide('t1', 'u1', ['MANAGER'], 'ar-1', { decision: 'MAYBE' })).status).toBe(400);
+    expect((await handler.decide('t1', 'u1', ['MANAGER'], 'missing', { decision: 'APPROVED' })).status).toBe(404);
+
+    const roleless = makeMockPool([{ rows: [requestRow()] }, { rows: [] }]);
+    const out = await new CanonicalApprovalHandler(new CanonicalApprovalRepository(roleless.pool))
+      .decide('t1', 'u-clerk', ['clerk'], 'ar-1', { decision: 'APPROVED', roles: ['MANAGER'] });
+    expect(out.status).toBe(403);
   });
 });
