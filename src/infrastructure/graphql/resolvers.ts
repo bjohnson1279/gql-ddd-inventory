@@ -8,6 +8,7 @@ import { DataLoaders } from './dataloaders';
 import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
 import { asCycleCountAuthError, canonicalCycleCounts, unwrapCycleCountResult } from './canonicalCycleCounts';
 import { approvalError, canonicalApprovals, unwrapApprovalResult, withApprovalAuth } from './canonicalApprovals';
+import { canonicalStockMutations, scanReceivesStock, stockMutationError, unwrapStockMutationResult } from './canonicalStockMutations';
 import { logisticsService } from '../../domain/shipping/logisticsService';
 import { erpIntegrationService } from '../../domain/integrations/erpIntegrationService';
 import { AuditProcessorService } from '../../application/services/AuditProcessorService';
@@ -611,6 +612,17 @@ async function assertLegacyWorkflowTenant(context: GraphQLContext, workflowId: s
   if (!workflow || workflow.tenantId !== tenantId) {
     throw new Error('Workflow not found');
   }
+}
+
+/** Idempotent canonical receive/dispatch; the key is the idempotencyKey argument. */
+async function canonicalMove(direction: 'receive' | 'dispatch', args: any, context: GraphQLContext) {
+  const canonical = canonicalStockMutations(context);
+  if (!canonical) {
+    throw stockMutationError(501, `canonical${direction === 'receive' ? 'Receive' : 'Dispatch'}Stock requires STORAGE_MODE=canonical`);
+  }
+  const auth = withApprovalAuth(() => enforcePermission(context, 'inventory', direction, 'warehouse_operator'));
+  const { idempotencyKey, ...body } = args;
+  return unwrapStockMutationResult(await canonical.mutate(direction, auth.tenantId, idempotencyKey, body));
 }
 
 function enforcePermission(
@@ -1964,6 +1976,19 @@ export const resolvers = {
         auth.tenantId, args.triggerEvent, args.referenceType, String(args.referenceId), auth.actorId, args.payload || {}
       );
       return result.intercepted ? { id: result.requestId, ...result } : result;
+    },
+    canonicalReceiveStock: (_: any, args: any, context: GraphQLContext) => canonicalMove('receive', args, context),
+    canonicalDispatchStock: (_: any, args: any, context: GraphQLContext) => canonicalMove('dispatch', args, context),
+    scanBarcode: async (_: any, { input }: { input: any }, context: GraphQLContext) => {
+      const canonical = canonicalStockMutations(context);
+      if (!canonical) {
+        throw stockMutationError(501, 'scanBarcode requires STORAGE_MODE=canonical');
+      }
+      const auth = withApprovalAuth(() =>
+        enforcePermission(context, 'inventory', scanReceivesStock(input?.context) ? 'receive' : 'dispatch', 'warehouse_operator')
+      );
+      const body = unwrapStockMutationResult(await canonical.scan(auth.tenantId, undefined, input || {}));
+      return { ...body, details: `${body.context} scan of ${body.barcodeValue}`, occurredAt: new Date().toISOString() };
     },
     submitApprovalDecision: async (_: any, { requestId, decision, notes }: any, context: GraphQLContext) => {
       const canonical = canonicalApprovals(context);
