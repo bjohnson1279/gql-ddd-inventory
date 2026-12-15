@@ -913,6 +913,31 @@ export const typeDefs = `#graphql
     saleUnit: UnitInput
   }
 
+  input BarcodeScanInput {
+    barcodeValue: String!
+    context: String!
+    scannedAmount: Float!
+    locationId: String
+    mutationId: String
+    tenantId: ID
+    actorId: ID
+    actualQuantity: Float
+  }
+
+  type BarcodeScanResult {
+    status: String!
+    replayed: Boolean!
+    matchedSku: String
+    variantId: ID
+    locationId: String
+    quantityChange: Float
+    quantity: String
+    version: Int
+    details: String
+    occurredAt: String
+    referenceId: String
+  }
+
   type Mutation {
     createCustomRole(tenantId: ID!, name: String!, description: String!, permissionIds: [String!]!): Role!
     updateRolePermissions(roleId: ID!, permissionIds: [String!]!): Role!
@@ -923,6 +948,16 @@ export const typeDefs = `#graphql
     updateApprovalWorkflow(id: ID!, config: JSON!): JSON
     toggleApprovalWorkflow(id: ID!, isActive: Boolean!): Boolean!
     submitApprovalDecision(requestId: ID!, decision: String!, notes: String): JSON
+    """
+    STORAGE_MODE=canonical. Idempotent: a retry with the same idempotencyKey returns the original
+    outcome with replayed true; the key reused for a different request fails with 422.
+    """
+    canonicalReceiveStock(variantId: ID!, locationId: ID!, quantity: Float!, idempotencyKey: String, expectedVersion: Int, reason: String, tenantId: ID): JSON!
+    canonicalDispatchStock(variantId: ID!, locationId: ID!, quantity: Float!, idempotencyKey: String, expectedVersion: Int, reason: String, tenantId: ID): JSON!
+    """
+    STORAGE_MODE=canonical. A receiving or pos scan moves stock once per mutationId (idempotency key).
+    """
+    scanBarcode(input: BarcodeScanInput!): BarcodeScanResult!
     openApprovalRequest(triggerEvent: String!, referenceType: String!, referenceId: ID!, payload: JSON, tenantId: ID): JSON
 
     createRma(input: CreateRmaInput!): Rma!

@@ -24,6 +24,36 @@ export class InsufficientStockError extends CanonicalStorageError {
   }
 }
 
+/** A key that was already used for a different stock mutation (HTTP 422). */
+export class IdempotencyKeyReuseError extends CanonicalStorageError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IdempotencyKeyReuseError';
+  }
+}
+
+/** A missing, blank or over-long idempotency key (HTTP 400). */
+export class InvalidIdempotencyKeyError extends CanonicalStorageError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidIdempotencyKeyError';
+  }
+}
+
+export const IDEMPOTENCY_KEY_MAX_LENGTH = 100;
+
+/** Trims a caller's idempotency key and refuses one that is missing, blank or too long. */
+export function normalizeIdempotencyKey(raw: unknown): string {
+  const key = typeof raw === 'string' ? raw.trim() : '';
+  if (!key) {
+    throw new InvalidIdempotencyKeyError('An Idempotency-Key header (or mutationId) is required for stock mutations');
+  }
+  if (key.length > IDEMPOTENCY_KEY_MAX_LENGTH) {
+    throw new InvalidIdempotencyKeyError(`Idempotency key must be at most ${IDEMPOTENCY_KEY_MAX_LENGTH} characters`);
+  }
+  return key;
+}
+
 export interface CanonicalQueryClient {
   query(text: string, params?: any[]): Promise<{ rows: any[]; rowCount?: number | null }>;
   release(): void;
@@ -42,6 +72,25 @@ export interface CanonicalStockRecord {
   allocated: string;
   inTransit: string;
   version: number;
+}
+
+export interface StockMutationParams {
+  tenantId: string;
+  variantId: string;
+  locationId: string;
+  quantity: number | string;
+  mutationId: string;
+  reason?: string;
+  expectedVersion?: number;
+}
+
+/**
+ * The stock row a mutation produced. On a replay, quantity and version are those the original
+ * call returned; allocated and inTransit are current.
+ */
+export interface CanonicalStockMutationResult extends CanonicalStockRecord {
+  mutationId: string;
+  replayed: boolean;
 }
 
 export interface CanonicalStockMovement {
@@ -200,29 +249,61 @@ export class CanonicalCatalogStockRepository {
     });
   }
 
-  async receiveStock(params: {
-    tenantId: string;
-    variantId: string;
-    locationId: string;
-    quantity: number | string;
-    mutationId: string;
-    reason?: string;
-    expectedVersion?: number;
-  }): Promise<CanonicalStockRecord> {
+  /**
+   * Receives stock under an idempotency key (`mutationId`). The first call applies the change and
+   * records the resulting quantity and version on its movement. A retry with the same key returns
+   * that recorded outcome with `replayed: true` and changes nothing; a key already used for a
+   * different variant, location or quantity raises IdempotencyKeyReuseError.
+   */
+  async receiveStock(params: StockMutationParams): Promise<CanonicalStockMutationResult> {
+    return this.applyMovement('receive', params);
+  }
+
+  /** Dispatches stock under an idempotency key; see receiveStock for the replay contract. */
+  async dispatchStock(params: StockMutationParams): Promise<CanonicalStockMutationResult> {
+    return this.applyMovement('dispatch', params);
+  }
+
+  /** Resolves a barcode to its variant within the tenant, or null when it is not registered. */
+  async findVariantByBarcode(tenantId: string, value: string): Promise<{ variantId: string; sku: string } | null> {
+    return this.withTenantTx(tenantId, async (client) => {
+      const res = await client.query(
+        `SELECT b.variant_id, v.sku FROM ${this.tbl('barcodes')} b
+         JOIN ${this.tbl('variants')} v ON v.tenant_id = b.tenant_id AND v.id = b.variant_id
+         WHERE b.tenant_id = $1 AND b.value = $2`,
+        [tenantId, value]
+      );
+      if (!res.rows.length) return null;
+      return { variantId: res.rows[0].variant_id, sku: res.rows[0].sku };
+    });
+  }
+
+  private async applyMovement(
+    direction: 'receive' | 'dispatch',
+    params: StockMutationParams
+  ): Promise<CanonicalStockMutationResult> {
+    const mutationId = normalizeIdempotencyKey(params.mutationId);
     const qtyNum = Number(params.quantity);
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      throw new Error('receive quantity must be positive');
+      throw new Error(`${direction} quantity must be positive`);
     }
     const qtyStr = String(params.quantity);
-    const reason = params.reason || 'receive';
+    const delta = direction === 'receive' ? qtyStr : `-${qtyStr}`;
+    const reason = params.reason || direction;
 
     return this.withTenantTx(params.tenantId, async (client) => {
-      const existingMv = await client.query(
-        `SELECT id FROM ${this.tbl('stock_movements')} WHERE tenant_id = $1 AND mutation_id = $2`,
-        [params.tenantId, params.mutationId]
+      // Serializes every request that carries this key, so a retry racing its original waits for
+      // it and then replays instead of failing on the unique (tenant_id, mutation_id) constraint.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `stock-mutation:${params.tenantId}:${mutationId}`,
+      ]);
+      const prior = await client.query(
+        `SELECT variant_id, location_id, quantity_delta, quantity_after, version_after
+         FROM ${this.tbl('stock_movements')} WHERE tenant_id = $1 AND mutation_id = $2`,
+        [params.tenantId, mutationId]
       );
-      if (existingMv.rows.length > 0) {
-        return this.loadStockInTx(client, params.tenantId, params.variantId, params.locationId);
+      if (prior.rows.length > 0) {
+        return this.replay(client, params, mutationId, delta, prior.rows[0]);
       }
 
       const cur = await client.query(
@@ -232,6 +313,9 @@ export class CanonicalCatalogStockRepository {
       );
 
       if (!cur.rows.length) {
+        if (direction === 'dispatch') {
+          throw new InsufficientStockError('No stock record found for variant/location');
+        }
         if (params.expectedVersion !== undefined && params.expectedVersion !== 0) {
           throw new OptimisticConcurrencyError(
             `Expected version ${params.expectedVersion}, but stock row does not exist`
@@ -244,96 +328,68 @@ export class CanonicalCatalogStockRepository {
           [params.tenantId, params.variantId, params.locationId, qtyStr]
         );
       } else {
-        const currentVersion = Number(cur.rows[0].version);
+        const row = cur.rows[0];
+        const currentVersion = Number(row.version);
         if (params.expectedVersion !== undefined && currentVersion !== params.expectedVersion) {
           throw new OptimisticConcurrencyError(
             `Version mismatch: expected ${params.expectedVersion}, actual ${currentVersion}`
           );
         }
+        if (direction === 'dispatch') {
+          const available = Number(row.quantity) - Number(row.allocated);
+          if (available < qtyNum) {
+            throw new InsufficientStockError(
+              `Insufficient available stock: requested ${qtyNum}, available ${available}`
+            );
+          }
+        }
         await client.query(
           `UPDATE ${this.tbl('stock')}
            SET quantity = quantity + $1::numeric, version = version + 1
            WHERE tenant_id = $2 AND variant_id = $3 AND location_id = $4 AND version = $5`,
-          [qtyStr, params.tenantId, params.variantId, params.locationId, currentVersion]
+          [delta, params.tenantId, params.variantId, params.locationId, currentVersion]
         );
       }
 
+      const after = await this.loadStockInTx(client, params.tenantId, params.variantId, params.locationId);
       await client.query(
         `INSERT INTO ${this.tbl('stock_movements')}
-         (tenant_id, id, mutation_id, variant_id, location_id, quantity_delta, reason)
-         VALUES ($1, $2, $3, $4, $5, $6::numeric, $7)`,
-        [params.tenantId, crypto.randomUUID(), params.mutationId, params.variantId, params.locationId, qtyStr, reason]
+         (tenant_id, id, mutation_id, variant_id, location_id, quantity_delta, reason, quantity_after, version_after)
+         VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8::numeric, $9)`,
+        [params.tenantId, crypto.randomUUID(), mutationId, params.variantId, params.locationId, delta, reason, after.quantity, after.version]
       );
-
-      return this.loadStockInTx(client, params.tenantId, params.variantId, params.locationId);
+      return { ...after, mutationId, replayed: false };
     });
   }
 
-  async dispatchStock(params: {
-    tenantId: string;
-    variantId: string;
-    locationId: string;
-    quantity: number | string;
-    mutationId: string;
-    reason?: string;
-    expectedVersion?: number;
-  }): Promise<CanonicalStockRecord> {
-    const qtyNum = Number(params.quantity);
-    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      throw new Error('dispatch quantity must be positive');
+  private async replay(
+    client: CanonicalQueryClient,
+    params: StockMutationParams,
+    mutationId: string,
+    delta: string,
+    prior: any
+  ): Promise<CanonicalStockMutationResult> {
+    const sameRequest =
+      prior.variant_id === params.variantId &&
+      prior.location_id === params.locationId &&
+      Math.round(Number(prior.quantity_delta) * 1e6) === Math.round(Number(delta) * 1e6);
+    if (!sameRequest) {
+      throw new IdempotencyKeyReuseError(
+        `Idempotency key ${mutationId} was already used for a different stock mutation`
+      );
     }
-    const qtyStr = String(params.quantity);
-    const reason = params.reason || 'dispatch';
-
-    return this.withTenantTx(params.tenantId, async (client) => {
-      const existingMv = await client.query(
-        `SELECT id FROM ${this.tbl('stock_movements')} WHERE tenant_id = $1 AND mutation_id = $2`,
-        [params.tenantId, params.mutationId]
-      );
-      if (existingMv.rows.length > 0) {
-        return this.loadStockInTx(client, params.tenantId, params.variantId, params.locationId);
-      }
-
-      const cur = await client.query(
-        `SELECT quantity, allocated, in_transit, version FROM ${this.tbl('stock')}
-         WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3 FOR UPDATE`,
-        [params.tenantId, params.variantId, params.locationId]
-      );
-      if (!cur.rows.length) {
-        throw new InsufficientStockError('No stock record found for variant/location');
-      }
-
-      const row = cur.rows[0];
-      const currentVersion = Number(row.version);
-      if (params.expectedVersion !== undefined && currentVersion !== params.expectedVersion) {
-        throw new OptimisticConcurrencyError(
-          `Version mismatch: expected ${params.expectedVersion}, actual ${currentVersion}`
-        );
-      }
-
-      const available = Number(row.quantity) - Number(row.allocated);
-      if (available < qtyNum) {
-        throw new InsufficientStockError(
-          `Insufficient available stock: requested ${qtyNum}, available ${available}`
-        );
-      }
-
-      await client.query(
-        `UPDATE ${this.tbl('stock')}
-         SET quantity = quantity - $1::numeric, version = version + 1
-         WHERE tenant_id = $2 AND variant_id = $3 AND location_id = $4 AND version = $5`,
-        [qtyStr, params.tenantId, params.variantId, params.locationId, currentVersion]
-      );
-
-      await client.query(
-        `INSERT INTO ${this.tbl('stock_movements')}
-         (tenant_id, id, mutation_id, variant_id, location_id, quantity_delta, reason)
-         VALUES ($1, $2, $3, $4, $5, -($6::numeric), $7)`,
-        [params.tenantId, crypto.randomUUID(), params.mutationId, params.variantId, params.locationId, qtyStr, reason]
-      );
-
-      return this.loadStockInTx(client, params.tenantId, params.variantId, params.locationId);
-    });
+    const current = await this.loadStockInTx(client, params.tenantId, params.variantId, params.locationId);
+    if (prior.quantity_after === null || prior.quantity_after === undefined) {
+      // Recorded before migration 0007: only the current row is known.
+      return { ...current, mutationId, replayed: true };
+    }
+    return {
+      ...current,
+      quantity: String(prior.quantity_after),
+      version: Number(prior.version_after),
+      mutationId,
+      replayed: true,
+    };
   }
 
   async listMovements(
