@@ -11,6 +11,14 @@ jest.mock('../../persistence/prismaClient', () => ({
       findUnique: jest.fn(async ({ where }: any) => keys.get(k(where)) ?? null),
       update: jest.fn(async ({ where, data }: any) => Object.assign(keys.get(k(where)), data)),
       delete: jest.fn(async ({ where }: any) => keys.delete(k(where))),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const row = keys.get(`${where.tenantId}|${where.mutationId}`);
+        const stale = row && row.fingerprint === where.fingerprint && row.status === where.status
+          && row.createdAt.getTime() < where.createdAt.lt.getTime();
+        if (!stale) return { count: 0 };
+        Object.assign(row, data);
+        return { count: 1 };
+      }),
     },
   },
   pool: {},
