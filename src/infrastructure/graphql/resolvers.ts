@@ -9,6 +9,7 @@ import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
 import { asCycleCountAuthError, canonicalCycleCounts, unwrapCycleCountResult } from './canonicalCycleCounts';
 import { approvalError, canonicalApprovals, unwrapApprovalResult, withApprovalAuth } from './canonicalApprovals';
 import { canonicalStockMutations, scanReceivesStock, stockMutationError, unwrapStockMutationResult } from './canonicalStockMutations';
+import { legacyIdempotentStockResolver, legacyScanBarcode } from './legacyStockIdempotency';
 import { logisticsService } from '../../domain/shipping/logisticsService';
 import { erpIntegrationService } from '../../domain/integrations/erpIntegrationService';
 import { AuditProcessorService } from '../../application/services/AuditProcessorService';
@@ -1982,7 +1983,13 @@ export const resolvers = {
     scanBarcode: async (_: any, { input }: { input: any }, context: GraphQLContext) => {
       const canonical = canonicalStockMutations(context);
       if (!canonical) {
-        throw stockMutationError(501, 'scanBarcode requires STORAGE_MODE=canonical');
+        return legacyScanBarcode(input, context, {
+          authorize: (receives) => withApprovalAuth(() =>
+            enforcePermission(context, 'inventory', receives ? 'receive' : 'dispatch', 'warehouse_operator')),
+          resolveSku: async (value) => (await barcodeRepository.findSkuByBarcodeValue(value))?.value ?? null,
+          receive: (args) => resolvers.Mutation.receiveStock(undefined, args, context),
+          dispatch: (args) => resolvers.Mutation.dispatchStock(undefined, args, context),
+        });
       }
       const auth = withApprovalAuth(() =>
         enforcePermission(context, 'inventory', scanReceivesStock(input?.context) ? 'receive' : 'dispatch', 'warehouse_operator')
@@ -2174,7 +2181,7 @@ export const resolvers = {
         throw new Error(error.message);
       }
     },
-    receiveStock: async (_: any, { sku, locationId, amount }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
+    receiveStock: legacyIdempotentStockResolver('receive', (ctx) => enforcePermission(ctx, 'inventory', 'receive', 'warehouse_operator'), async (_: any, { sku, locationId, amount }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
       try {
         const auth = enforcePermission(context, 'inventory', 'receive', 'warehouse_operator');
         const result = await receiveStockUseCase.execute(sku, locationId, amount);
@@ -2185,8 +2192,8 @@ export const resolvers = {
       } catch (error: any) {
         throw new Error(error.message);
       }
-    },
-    dispatchStock: async (_: any, { sku, locationId, amount, expectedVersion }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
+    }),
+    dispatchStock: legacyIdempotentStockResolver('dispatch', (ctx) => enforcePermission(ctx, 'inventory', 'dispatch', 'warehouse_operator'), async (_: any, { sku, locationId, amount, expectedVersion }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
       try {
         const auth = enforcePermission(context, 'inventory', 'dispatch', 'warehouse_operator');
         const consumedLot = await validateAndConsumeCostLayersForDispatch(prisma, auth.tenantId, sku, amount);
@@ -2249,7 +2256,7 @@ export const resolvers = {
       } catch (error: any) {
         throw new Error(error.message);
       }
-    },
+    }),
     allocateStock: async (_: any, { sku, locationId, amount }: { sku: string; locationId: string; amount: number }, context: GraphQLContext) => {
       try {
         const auth = enforcePermission(context, 'inventory', 'allocate', 'warehouse_operator');
