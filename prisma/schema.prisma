@@ -7,6 +7,22 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Legacy-mode idempotency keys for stock mutations: one row per tenant and key. PENDING while the
+/// first attempt runs; COMPLETED rows hold the response a retry replays.
+model StockMutationKeyModel {
+  tenantId       String    @map("tenant_id")
+  mutationId     String    @map("mutation_id")
+  fingerprint    String
+  status         String    @default("PENDING")
+  responseStatus Int?      @map("response_status")
+  responseBody   String?   @map("response_body")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  completedAt    DateTime? @map("completed_at")
+
+  @@id([tenantId, mutationId])
+  @@map("stock_mutation_keys")
+}
+
 model InventoryItem {
   id         String @id
   sku        String

@@ -965,8 +965,8 @@ export const typeDefs = `#graphql
     receiveRma(input: ReceiveRmaInput!): Boolean!
     resolveQuarantineItem(id: ID!, resolution: String!): Boolean!
 
-    receiveStock(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int): InventoryItem!
-    dispatchStock(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int): InventoryItem!
+    receiveStock(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int, idempotencyKey: String): InventoryItem!
+    dispatchStock(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int, idempotencyKey: String): InventoryItem!
     allocateStock(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int): InventoryItem!
     releaseAllocation(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int): InventoryItem!
     fulfillAllocation(sku: String!, locationId: String!, amount: Int!, expectedVersion: Int): InventoryItem!
