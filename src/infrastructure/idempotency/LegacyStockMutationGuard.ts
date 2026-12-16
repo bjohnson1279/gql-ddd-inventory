@@ -13,8 +13,15 @@ import {
  * first (a PENDING row, unique per tenant and key), runs the mutation, then stores the
  * response. A same-key retry replays the stored response; a retry that arrives while the first
  * attempt is still running gets a 409, which a client retries later. A failed attempt releases
- * the key. If the process dies mid-mutation the key stays PENDING and keeps answering 409, so a
- * possibly-applied mutation is never applied a second time.
+ * the key.
+ *
+ * A PENDING claim is a lease. If the process dies mid-mutation, the key answers 409 until the
+ * lease runs out (created_at older than leaseMs, default 5 minutes, env
+ * LEGACY_IDEMPOTENCY_LEASE_SECONDS); then the next same-key, same-request retry takes the claim
+ * over atomically and runs the mutation. Because the legacy writes are not transactional, a
+ * crash after the stock change was written but before the key was completed means that retry
+ * applies it a second time. The lease must stay well above the longest legitimate mutation, or a
+ * slow but live first attempt would be overtaken.
  *
  * The key is optional on legacy mutations: without one the mutation behaves exactly as before.
  */
@@ -27,7 +34,21 @@ export interface StockMutationKeyStore {
   create(args: any): Promise<any>;
   findUnique(args: any): Promise<any>;
   update(args: any): Promise<any>;
+  updateMany(args: any): Promise<{ count: number }>;
   delete(args: any): Promise<any>;
+}
+
+export interface LegacyGuardOptions {
+  /** How long a PENDING claim blocks other attempts before a retry may take it over. */
+  leaseMs?: number;
+  now?: () => Date;
+}
+
+const DEFAULT_LEASE_MS = 5 * 60 * 1000;
+
+function leaseFromEnv(): number {
+  const seconds = Number(process.env.LEGACY_IDEMPOTENCY_LEASE_SECONDS);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_LEASE_MS;
 }
 
 export class IdempotencyConflictError extends Error {
@@ -72,7 +93,13 @@ function isUniqueViolation(err: any): boolean {
 }
 
 export class LegacyStockMutationGuard {
-  constructor(private readonly store: StockMutationKeyStore) {}
+  private readonly leaseMs: number;
+  private readonly now: () => Date;
+
+  constructor(private readonly store: StockMutationKeyStore, options: LegacyGuardOptions = {}) {
+    this.leaseMs = options.leaseMs ?? leaseFromEnv();
+    this.now = options.now ?? (() => new Date());
+  }
 
   async run(
     tenantId: string,
@@ -82,7 +109,8 @@ export class LegacyStockMutationGuard {
   ): Promise<GuardedResponse> {
     const where = { tenantId_mutationId: { tenantId, mutationId } };
     try {
-      await this.store.create({ data: { tenantId, mutationId, fingerprint, status: PENDING } });
+      // created_at is the lease start; set from the same clock that judges staleness.
+      await this.store.create({ data: { tenantId, mutationId, fingerprint, status: PENDING, createdAt: this.now() } });
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
       const prior = await this.store.findUnique({ where });
@@ -94,7 +122,10 @@ export class LegacyStockMutationGuard {
         throw new IdempotencyConflictError(422, "Idempotency key was already used for a different request");
       }
       if (prior.status !== COMPLETED) {
-        throw new IdempotencyConflictError(409, "A request with this idempotency key is still in progress");
+        if (!(await this.takeOverStaleClaim(tenantId, mutationId, fingerprint))) {
+          throw new IdempotencyConflictError(409, "A request with this idempotency key is still in progress");
+        }
+        return this.execute(where, mutate);
       }
       return {
         status: prior.responseStatus ?? 200,
@@ -102,7 +133,35 @@ export class LegacyStockMutationGuard {
         replayed: true,
       };
     }
+    return this.execute(where, mutate);
+  }
 
+  /**
+   * Re-claims a PENDING key whose lease has run out (its holder is presumed dead). The update is
+   * conditional, so when several retries race only one wins; the rest still get a 409.
+   */
+  private async takeOverStaleClaim(tenantId: string, mutationId: string, fingerprint: string): Promise<boolean> {
+    const now = this.now();
+    const { count } = await this.store.updateMany({
+      where: {
+        tenantId,
+        mutationId,
+        fingerprint,
+        status: PENDING,
+        createdAt: { lt: new Date(now.getTime() - this.leaseMs) },
+      },
+      data: { createdAt: now },
+    });
+    if (count === 1) {
+      console.warn(
+        `[idempotency] took over stale PENDING key tenant=${tenantId} key=${mutationId}; ` +
+          "the earlier attempt may have applied its stock change",
+      );
+    }
+    return count === 1;
+  }
+
+  private async execute(where: any, mutate: () => Promise<MutationResponse>): Promise<GuardedResponse> {
     let result: MutationResponse;
     try {
       result = await mutate();
