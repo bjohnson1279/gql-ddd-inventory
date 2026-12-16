@@ -26,6 +26,8 @@ import { crdtTypeDefs } from './infrastructure/graphql/crdtTypeDefs';
 import { crdtResolvers } from './infrastructure/graphql/crdtResolvers';
 import { autonomousTypeDefs } from './infrastructure/graphql/autonomousTypeDefs';
 import { autonomousResolvers } from './infrastructure/graphql/autonomousResolvers';
+import { reportTypeDefs } from './infrastructure/graphql/reportTypeDefs';
+import { reportResolvers } from './infrastructure/graphql/reportResolvers';
 import { shopifyWebhookHandler } from './infrastructure/webhooks/shopifyWebhookHandler';
 import { createDataLoaders } from './infrastructure/graphql/dataloaders';
 import { depthLimitRule, complexityLimitRule } from './infrastructure/graphql/guardrails';
@@ -258,8 +260,8 @@ async function startApolloServer() {
   const httpServer = createServer(app);
 
   const schema = makeExecutableSchema({
-    typeDefs: [typeDefs, crdtTypeDefs, autonomousTypeDefs],
-    resolvers: [resolvers, crdtResolvers, autonomousResolvers],
+    typeDefs: [typeDefs, crdtTypeDefs, autonomousTypeDefs, reportTypeDefs],
+    resolvers: [resolvers, crdtResolvers, autonomousResolvers, reportResolvers],
   });
 
   const serverCleanup = setupWebSocketServer(httpServer, schema);
