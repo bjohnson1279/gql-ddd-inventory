@@ -1729,30 +1729,35 @@ export const resolvers = {
       return [];
     },
     generateAgingReport: async (_: any, { tenantId }: { tenantId: string }, context?: GraphQLContext) => {
-      const resolvedTenantId = context ? enforcePermission(context, 'inventory', 'view', tenantId).tenantId : tenantId;
+      if (context) {
+        enforcePermission(context, 'inventory', 'view', tenantId);
+      }
       const now = new Date();
-      const layers = typeof prisma?.inventoryCostLayerModel?.findMany === 'function'
-        ? await prisma.inventoryCostLayerModel.findMany({
-            where: { tenantId: resolvedTenantId, remainingQuantity: { gt: 0 } },
+      const layers = typeof prisma?.inventoryCostLayer?.findMany === 'function'
+        ? await prisma.inventoryCostLayer.findMany({
+            include: { variant: true },
           })
         : [];
-      const buckets = layers.map((layer: any) => {
-        const receivedAt = layer.receivedAt ? new Date(layer.receivedAt) : now;
-        const ageDays = Math.max(0, Math.floor((now.getTime() - receivedAt.getTime()) / (1000 * 60 * 60 * 24)));
-        const bucket =
-          ageDays <= 30 ? '0_30_DAYS' :
-          ageDays <= 60 ? '31_60_DAYS' :
-          ageDays <= 90 ? '61_90_DAYS' :
-          ageDays <= 180 ? '91_180_DAYS' : 'OVER_180_DAYS';
-        const qty = Number(layer.remainingQuantity || 0);
-        const unitCostCents = Number(layer.unitCostCents || 0);
-        return {
-          bucket,
-          sku: String(layer.variantId || ''),
-          quantity: qty,
-          value: (qty * unitCostCents) / 100,
-        };
-      });
+      const buckets = layers
+        .map((layer: any) => {
+          const qty = Math.max(0, Number(layer.initialQuantity || 0) - Number(layer.consumedQuantity || 0));
+          if (qty <= 0) return null;
+          const receivedAt = layer.receivedAt ? new Date(layer.receivedAt) : now;
+          const ageDays = Math.max(0, Math.floor((now.getTime() - receivedAt.getTime()) / (1000 * 60 * 60 * 24)));
+          const bucket =
+            ageDays <= 30 ? '0_30_DAYS' :
+            ageDays <= 60 ? '31_60_DAYS' :
+            ageDays <= 90 ? '61_90_DAYS' :
+            ageDays <= 180 ? '91_180_DAYS' : 'OVER_180_DAYS';
+          const unitCostCents = Number(layer.unitCostCents || 0);
+          return {
+            bucket,
+            sku: String(layer.variant?.sku || layer.variantId || ''),
+            quantity: qty,
+            value: (qty * unitCostCents) / 100,
+          };
+        })
+        .filter((entry: any) => entry !== null);
       return { generatedAt: now.toISOString(), buckets };
     },
     rfidTags: async (_: any, { tenantId }: { tenantId: string }, context: GraphQLContext) => {
