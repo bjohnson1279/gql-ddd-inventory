@@ -1733,11 +1733,12 @@ export const resolvers = {
         enforcePermission(context, 'inventory', 'view', tenantId);
       }
       const now = new Date();
-      const layers = typeof prisma?.inventoryCostLayer?.findMany === 'function'
+      const rawLayers = typeof prisma?.inventoryCostLayer?.findMany === 'function'
         ? await prisma.inventoryCostLayer.findMany({
             include: { variant: true },
           })
         : [];
+      const layers = Array.isArray(rawLayers) ? rawLayers : [];
       const buckets = layers
         .map((layer: any) => {
           const qty = Math.max(0, Number(layer.initialQuantity || 0) - Number(layer.consumedQuantity || 0));
