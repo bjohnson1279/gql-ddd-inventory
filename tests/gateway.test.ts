@@ -9,4 +9,14 @@ describe('Federated Gateway Security Guardrails', () => {
     expect(internals.validationRules.length).toBe(2);
     expect(typeof internals.formatError).toBe('function');
   });
+
+  it('restores the caller’s telemetry setting after constructing the gateway', () => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, APOLLO_TELEMETRY_DISABLED: 'false' });
+    try {
+      expect(createFederatedGateway([])).toBeDefined();
+      expect(process.env.APOLLO_TELEMETRY_DISABLED).toBe('false');
+    } finally {
+      env.restore();
+    }
+  });
 });

@@ -30,7 +30,8 @@ describe('Approval Resolvers', () => {
       );
 
       expect(ManageApprovalWorkflowsUseCase.prototype.createWorkflow).toHaveBeenCalledWith('t-1', 'Test Workflow', 'PO_CREATED', { steps: [{ name: 'Step 1' }] });
-      expect(result).toEqual(mockWorkflow);
+      // The schema declares Boolean!, so the resolver reports success rather than the record.
+      expect(result).toBe(true);
     });
 
     it('should throw forbidden if no permissions', async () => {
@@ -51,6 +52,7 @@ describe('Approval Resolvers', () => {
     it('should submit an approval decision and return the result', async () => {
       const mockResult = { status: 'APPROVED', referenceType: 'PurchaseOrder', referenceId: 'po-1' };
       (ManageApprovalWorkflowsUseCase.prototype.submitDecision as jest.Mock).mockResolvedValue(mockResult);
+      (ManageApprovalWorkflowsUseCase.prototype.getApprovalRequest as jest.Mock).mockResolvedValue({ id: 'r-1', tenantId: 't-1' });
 
       const pubsub = require('../../../src/infrastructure/graphql/pubsub').pubsub;
       jest.spyOn(pubsub, 'publish').mockImplementation(() => {});
@@ -66,6 +68,17 @@ describe('Approval Resolvers', () => {
       expect(result).toEqual(mockResult);
     });
 
+    it("refuses a request that belongs to another tenant", async () => {
+      (ManageApprovalWorkflowsUseCase.prototype.getApprovalRequest as jest.Mock).mockResolvedValue({ id: 'r-1', tenantId: 't-2' });
+
+      await expect((resolvers.Mutation as any).submitApprovalDecision(
+        null,
+        { requestId: 'r-1', decision: 'APPROVED' },
+        mockContext
+      )).rejects.toThrow(/not found/);
+      expect(ManageApprovalWorkflowsUseCase.prototype.submitDecision).not.toHaveBeenCalled();
+    });
+
     it('should throw forbidden if no permissions', async () => {
       const forbiddenContext = {
         auth: { tenantId: 't-1', actorId: 'user-1', role: 'viewer', permissions: [] },
@@ -78,5 +91,35 @@ describe('Approval Resolvers', () => {
         forbiddenContext
       )).rejects.toThrow(/Forbidden/);
     });
+  });
+});
+
+describe('Mutation.submitApprovalDecision with STORAGE_MODE=canonical', () => {
+  const prev = process.env.STORAGE_MODE;
+  beforeEach(() => { process.env.STORAGE_MODE = 'canonical'; });
+  afterEach(() => {
+    if (prev === undefined) delete process.env.STORAGE_MODE; else process.env.STORAGE_MODE = prev;
+  });
+
+  const contextFor = (auth: any, decide: jest.Mock) => ({ auth, canonicalStorage: { approvals: { decide } } as any });
+
+  it('passes the token role and roles claim to the repository, never a role from the arguments', async () => {
+    const decide = jest.fn().mockResolvedValue({ id: 'ar-1', status: 'PENDING', referenceType: 'PurchaseOrder' });
+    const auth = { tenantId: 't-1', actorId: 'u-mgr', role: 'warehouse_manager', roles: ['FINANCE'], permissions: ['approval:approve'] };
+    await (resolvers.Mutation as any).submitApprovalDecision(null, { requestId: 'ar-1', decision: 'APPROVED' }, contextFor(auth, decide));
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId: 't-1', requestId: 'ar-1', deciderId: 'u-mgr', deciderRoles: ['warehouse_manager', 'FINANCE'],
+    }));
+  });
+
+  it('maps a decider without the step role to FORBIDDEN with http status 403', async () => {
+    const { ApprovalForbiddenError } = require('../../../src/infrastructure/canonical/CanonicalApprovalRepository');
+    const decide = jest.fn().mockRejectedValue(new ApprovalForbiddenError('Step 1 of this approval request can only be decided by: MANAGER'));
+    const auth = { tenantId: 't-1', actorId: 'u-clerk', role: 'clerk', permissions: ['approval:approve'] };
+    const err = await (resolvers.Mutation as any)
+      .submitApprovalDecision(null, { requestId: 'ar-1', decision: 'APPROVED' }, contextFor(auth, decide))
+      .catch((e: any) => e);
+    expect(err.extensions).toEqual({ code: 'FORBIDDEN', http: { status: 403 } });
+    expect(decide.mock.calls[0][0].deciderRoles).toEqual(['clerk']);
   });
 });

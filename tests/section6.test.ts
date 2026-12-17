@@ -135,9 +135,9 @@ describe('Section 6: High-Scale Cloud & Autonomous Systems Test Suite', () => {
       expect(createAccountingSubgraphServer()).toBeDefined();
     });
 
-    it('should resolve references for entities across subgraphs', () => {
-      const invRef = inventoryResolvers.StockLevel.__resolveReference({ id: 'stk-1' });
-      expect(invRef.id).toBe('stk-1');
+    it('should resolve references for entities across subgraphs', async () => {
+      const invRef = await inventoryResolvers.StockLevel.__resolveReference({ id: 'stk-1' });
+      expect(invRef?.id).toBe('stk-1');
 
       const catRef = catalogResolvers.Product.__resolveReference({ id: 'prod-1' });
       expect(catRef.id).toBe('prod-1');

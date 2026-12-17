@@ -5,6 +5,11 @@ import { pubsub } from './pubsub';
 import * as crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { DataLoaders } from './dataloaders';
+import { CanonicalStorageRuntime } from '../canonical/CanonicalStorageRuntime';
+import { asCycleCountAuthError, canonicalCycleCounts, unwrapCycleCountResult } from './canonicalCycleCounts';
+import { approvalError, canonicalApprovals, unwrapApprovalResult, withApprovalAuth } from './canonicalApprovals';
+import { canonicalStockMutations, scanReceivesStock, stockMutationError, unwrapStockMutationResult } from './canonicalStockMutations';
+import { legacyIdempotentStockResolver, legacyScanBarcode } from './legacyStockIdempotency';
 import { logisticsService } from '../../domain/shipping/logisticsService';
 import { erpIntegrationService } from '../../domain/integrations/erpIntegrationService';
 import { AuditProcessorService } from '../../application/services/AuditProcessorService';
@@ -571,6 +576,7 @@ export interface GraphQLContext {
   };
   prisma?: PrismaClient;
   loaders?: DataLoaders;
+  canonicalStorage?: CanonicalStorageRuntime | null;
 }
 
 function publishStockChange(tenantId: string, item: any) {
@@ -592,6 +598,34 @@ function publishStockChange(tenantId: string, item: any) {
  * Checks whether the authenticated user holds a specific resource:action permission.
  * Falls back to admin in test mode when no auth context is present.
  */
+/** Tenant used by Jest unit tests that call resolvers without an auth context. */
+const JEST_FIXTURE_TENANT_ID = 'tenant-1';
+
+/** True only inside a Jest worker with NODE_ENV=test, never in a running server. */
+export function isJestUnitTestRun(): boolean {
+  return process.env.NODE_ENV === 'test' && typeof process.env.JEST_WORKER_ID === 'string';
+}
+
+/** Legacy (Prisma) workflows are looked up by id; refuse one that belongs to another tenant. */
+async function assertLegacyWorkflowTenant(context: GraphQLContext, workflowId: string, tenantId: string): Promise<void> {
+  const db: any = context.prisma || prisma;
+  const workflow = await db.approvalWorkflow.findUnique({ where: { id: workflowId } });
+  if (!workflow || workflow.tenantId !== tenantId) {
+    throw new Error('Workflow not found');
+  }
+}
+
+/** Idempotent canonical receive/dispatch; the key is the idempotencyKey argument. */
+async function canonicalMove(direction: 'receive' | 'dispatch', args: any, context: GraphQLContext) {
+  const canonical = canonicalStockMutations(context);
+  if (!canonical) {
+    throw stockMutationError(501, `canonical${direction === 'receive' ? 'Receive' : 'Dispatch'}Stock requires STORAGE_MODE=canonical`);
+  }
+  const auth = withApprovalAuth(() => enforcePermission(context, 'inventory', direction, 'warehouse_operator'));
+  const { idempotencyKey, ...body } = args;
+  return unwrapStockMutationResult(await canonical.mutate(direction, auth.tenantId, idempotencyKey, body));
+}
+
 function enforcePermission(
   context: GraphQLContext, 
   resource: string, 
@@ -676,10 +710,12 @@ function enforcePermission(
     };
   }
 
-  // Safe fallback for Jest integration unit tests
-  if (process.env.NODE_ENV === 'test') {
+  // Unauthenticated calls are only tolerated inside Jest unit tests that call
+  // resolvers directly; NODE_ENV=test alone (e.g. a misconfigured deployment)
+  // does not open this path.
+  if (isJestUnitTestRun()) {
     return {
-      tenantId: tenantId || 'tenant-1',
+      tenantId: tenantId || JEST_FIXTURE_TENANT_ID,
       actorId: actorId || 'admin-user',
     };
   }
@@ -713,10 +749,11 @@ function enforceRole(context: GraphQLContext, allowedRoles: string[], tenantId?:
     };
   }
 
-  // Safe fallback for Jest integration unit tests which execute queries directly without tokens
-  if (process.env.NODE_ENV === 'test') {
+  // Unauthenticated calls are only tolerated inside Jest unit tests that call
+  // resolvers directly; see isJestUnitTestRun.
+  if (isJestUnitTestRun()) {
     return {
-      tenantId: tenantId || 'tenant-1',
+      tenantId: tenantId || JEST_FIXTURE_TENANT_ID,
       actorId: actorId || 'admin-user',
       role: 'admin'
     };
@@ -770,6 +807,29 @@ export const resolvers = {
     }
   },
   Query: {
+    // Approvals: tenant from the verified token; STORAGE_MODE=canonical reads inventory.approval_*.
+    approvalWorkflows: async (_: any, { tenantId }: { tenantId?: string }, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.listWorkflows(auth.tenantId));
+      const useCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
+      return await useCase.listWorkflows(auth.tenantId);
+    },
+    pendingApprovalRequests: async (_: any, { tenantId }: { tenantId?: string }, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.listPending(auth.tenantId));
+      return await approvalWorkflowService.listPendingRequests(auth.tenantId);
+    },
+    approvalRequest: async (_: any, { id, tenantId }: { id: string; tenantId?: string }, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.getRequest(auth.tenantId, id));
+      const useCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
+      const found = await useCase.getApprovalRequest(id);
+      if (!found || found.tenantId !== auth.tenantId) throw approvalError(404, 'Approval request not found');
+      return found;
+    },
     roles: async (_: any, { tenantId }: { tenantId: string }, context: GraphQLContext) => {
       enforcePermission(context, 'user', 'view', tenantId);
       const manageRolesUseCase = new (require('../../application/useCases/ManageRoles').ManageRolesUseCase)(context.prisma || prisma);
@@ -1636,6 +1696,16 @@ export const resolvers = {
       },
     // --- Item 15 Queries ---
     getCycleCounts: async (_: any, { tenantId }: { tenantId: string }, context: GraphQLContext) => {
+      const canonical = canonicalCycleCounts(context);
+      if (canonical) {
+        let auth: { tenantId: string };
+        try {
+          auth = enforcePermission(context, 'inventory', 'view', tenantId);
+        } catch (err) {
+          asCycleCountAuthError(err);
+        }
+        return unwrapCycleCountResult(await canonical.list(auth!.tenantId));
+      }
       const auth = enforcePermission(context, 'inventory', 'view', tenantId);
       const rows = await prisma.cycleCountRecordModel.findMany({
         where: { tenantId: auth.tenantId },
@@ -1658,8 +1728,38 @@ export const resolvers = {
     getNotifications: async (_: any, { tenantId, userId }: { tenantId: string; userId: string }) => {
       return [];
     },
-    generateAgingReport: async (_: any, { tenantId }: { tenantId: string }) => {
-      return { generatedAt: new Date().toISOString(), buckets: [] };
+    generateAgingReport: async (_: any, { tenantId }: { tenantId: string }, context?: GraphQLContext) => {
+      if (context) {
+        enforcePermission(context, 'inventory', 'view', tenantId);
+      }
+      const now = new Date();
+      const rawLayers = typeof prisma?.inventoryCostLayer?.findMany === 'function'
+        ? await prisma.inventoryCostLayer.findMany({
+            include: { variant: true },
+          })
+        : [];
+      const layers = Array.isArray(rawLayers) ? rawLayers : [];
+      const buckets = layers
+        .map((layer: any) => {
+          const qty = Math.max(0, Number(layer.initialQuantity || 0) - Number(layer.consumedQuantity || 0));
+          if (qty <= 0) return null;
+          const receivedAt = layer.receivedAt ? new Date(layer.receivedAt) : now;
+          const ageDays = Math.max(0, Math.floor((now.getTime() - receivedAt.getTime()) / (1000 * 60 * 60 * 24)));
+          const bucket =
+            ageDays <= 30 ? '0_30_DAYS' :
+            ageDays <= 60 ? '31_60_DAYS' :
+            ageDays <= 90 ? '61_90_DAYS' :
+            ageDays <= 180 ? '91_180_DAYS' : 'OVER_180_DAYS';
+          const unitCostCents = Number(layer.unitCostCents || 0);
+          return {
+            bucket,
+            sku: String(layer.variant?.sku || layer.variantId || ''),
+            quantity: qty,
+            value: (qty * unitCostCents) / 100,
+          };
+        })
+        .filter((entry: any) => entry !== null);
+      return { generatedAt: now.toISOString(), buckets };
     },
     rfidTags: async (_: any, { tenantId }: { tenantId: string }, context: GraphQLContext) => {
       const auth = enforcePermission(context, 'inventory', 'view', tenantId);
@@ -1834,8 +1934,8 @@ export const resolvers = {
       return await receivingService.analyzeInboundImage(auth.tenantId, base64Image, poId);
     },
     approveInboundScan: async (_: any, { id }: { id: string }, context: GraphQLContext) => {
-      enforcePermission(context, 'inventory', 'receive', 'warehouse_operator');
-      return await receivingService.approveInboundScan(id);
+      const auth = enforcePermission(context, 'inventory', 'receive', 'warehouse_operator');
+      return await receivingService.approveInboundScan(auth.tenantId, id);
     },
     createCustomRole: async (_: any, { tenantId, name, description, permissionIds }: any, context: GraphQLContext) => {
       enforcePermission(context, 'user', 'edit_role', tenantId);
@@ -1863,24 +1963,90 @@ export const resolvers = {
       return await manageRolesUseCase.removeRolesFromUser(userId, roleIds);
     },
     createApprovalWorkflow: async (_: any, { tenantId, name, triggerEvent, config }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'approval', 'configure', tenantId);
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'configure', tenantId));
+        unwrapApprovalResult(await canonical.createWorkflow(auth.tenantId, auth.actorId, { name, triggerEvent, config }));
+        return true;
+      }
+      const auth = enforcePermission(context, 'approval', 'configure', tenantId);
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
-      return await manageApprovalWorkflowsUseCase.createWorkflow(tenantId, name, triggerEvent, config);
+      const parsedConfig = typeof config === 'string' ? JSON.parse(config) : config;
+      await manageApprovalWorkflowsUseCase.createWorkflow(auth.tenantId, name, triggerEvent, parsedConfig);
+      return true;
     },
     updateApprovalWorkflow: async (_: any, { id, config }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'approval', 'configure');
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'configure'));
+        return unwrapApprovalResult(await canonical.updateWorkflow(auth.tenantId, id, { config }));
+      }
+      const auth = enforcePermission(context, 'approval', 'configure');
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
+      await assertLegacyWorkflowTenant(context, id, auth.tenantId);
       return await manageApprovalWorkflowsUseCase.updateWorkflow(id, config);
     },
     toggleApprovalWorkflow: async (_: any, { id, isActive }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'approval', 'configure');
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'configure'));
+        unwrapApprovalResult(await canonical.setWorkflowActive(auth.tenantId, id, Boolean(isActive)));
+        return true;
+      }
+      const auth = enforcePermission(context, 'approval', 'configure');
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
-      return await manageApprovalWorkflowsUseCase.toggleWorkflow(id, isActive);
+      await assertLegacyWorkflowTenant(context, id, auth.tenantId);
+      await manageApprovalWorkflowsUseCase.toggleWorkflow(id, isActive);
+      return true;
+    },
+    openApprovalRequest: async (_: any, args: any, context: GraphQLContext) => {
+      const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'view', args.tenantId));
+      const canonical = canonicalApprovals(context);
+      if (canonical) return unwrapApprovalResult(await canonical.openRequest(auth.tenantId, auth.actorId, args));
+      const result = await approvalWorkflowService.evaluateAndIntercept(
+        auth.tenantId, args.triggerEvent, args.referenceType, String(args.referenceId), auth.actorId, args.payload || {}
+      );
+      return result.intercepted ? { id: result.requestId, ...result } : result;
+    },
+    canonicalReceiveStock: (_: any, args: any, context: GraphQLContext) => canonicalMove('receive', args, context),
+    canonicalDispatchStock: (_: any, args: any, context: GraphQLContext) => canonicalMove('dispatch', args, context),
+    scanBarcode: async (_: any, { input }: { input: any }, context: GraphQLContext) => {
+      const canonical = canonicalStockMutations(context);
+      if (!canonical) {
+        return legacyScanBarcode(input, context, {
+          authorize: (receives) => withApprovalAuth(() =>
+            enforcePermission(context, 'inventory', receives ? 'receive' : 'dispatch', 'warehouse_operator')),
+          resolveSku: async (value) => (await barcodeRepository.findSkuByBarcodeValue(value))?.value ?? null,
+          receive: (args) => resolvers.Mutation.receiveStock(undefined, args, context),
+          dispatch: (args) => resolvers.Mutation.dispatchStock(undefined, args, context),
+        });
+      }
+      const auth = withApprovalAuth(() =>
+        enforcePermission(context, 'inventory', scanReceivesStock(input?.context) ? 'receive' : 'dispatch', 'warehouse_operator')
+      );
+      const body = unwrapStockMutationResult(await canonical.scan(auth.tenantId, undefined, input || {}));
+      return { ...body, details: `${body.context} scan of ${body.barcodeValue}`, occurredAt: new Date().toISOString() };
     },
     submitApprovalDecision: async (_: any, { requestId, decision, notes }: any, context: GraphQLContext) => {
+      const canonical = canonicalApprovals(context);
+      if (canonical) {
+        const auth = withApprovalAuth(() => enforcePermission(context, 'approval', 'approve'));
+        // The decider must hold one of the current step's approverRoles; roles come only from the token.
+        const roles = [context.auth?.role, ...(Array.isArray(context.auth?.roles) ? context.auth!.roles : [])]
+          .filter((r): r is string => typeof r === 'string' && r !== '');
+        const decided = unwrapApprovalResult(await canonical.decide(auth.tenantId, auth.actorId, roles, requestId, { decision, notes }));
+        if (decided.status === 'APPROVED' && decided.referenceType === 'PurchaseOrder') {
+          require('./pubsub').pubsub.publish('PO_APPROVED', { referenceId: decided.referenceId });
+        }
+        return decided;
+      }
       const auth = enforcePermission(context, 'approval', 'approve');
       const manageApprovalWorkflowsUseCase = new (require('../../application/useCases/ManageApprovalWorkflows').ManageApprovalWorkflowsUseCase)(context.prisma || prisma, approvalWorkflowService);
-      
+      const existing = await manageApprovalWorkflowsUseCase.getApprovalRequest(requestId);
+      if (!existing || existing.tenantId !== auth.tenantId) {
+        throw new Error(`Approval request ${requestId} not found.`);
+      }
+
       const result = await manageApprovalWorkflowsUseCase.submitDecision(requestId, auth.actorId, decision, notes);
       
       // If approved, trigger deferred action based on referenceType
@@ -2045,7 +2211,7 @@ export const resolvers = {
         throw new Error(error.message);
       }
     },
-    receiveStock: async (_: any, { sku, locationId, amount }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
+    receiveStock: legacyIdempotentStockResolver('receive', (ctx) => enforcePermission(ctx, 'inventory', 'receive', 'warehouse_operator'), async (_: any, { sku, locationId, amount }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
       try {
         const auth = enforcePermission(context, 'inventory', 'receive', 'warehouse_operator');
         const result = await receiveStockUseCase.execute(sku, locationId, amount);
@@ -2056,8 +2222,8 @@ export const resolvers = {
       } catch (error: any) {
         throw new Error(error.message);
       }
-    },
-    dispatchStock: async (_: any, { sku, locationId, amount, expectedVersion }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
+    }),
+    dispatchStock: legacyIdempotentStockResolver('dispatch', (ctx) => enforcePermission(ctx, 'inventory', 'dispatch', 'warehouse_operator'), async (_: any, { sku, locationId, amount, expectedVersion }: { sku: string; locationId: string; amount: number; expectedVersion?: number }, context: GraphQLContext) => {
       try {
         const auth = enforcePermission(context, 'inventory', 'dispatch', 'warehouse_operator');
         const consumedLot = await validateAndConsumeCostLayersForDispatch(prisma, auth.tenantId, sku, amount);
@@ -2120,7 +2286,7 @@ export const resolvers = {
       } catch (error: any) {
         throw new Error(error.message);
       }
-    },
+    }),
     allocateStock: async (_: any, { sku, locationId, amount }: { sku: string; locationId: string; amount: number }, context: GraphQLContext) => {
       try {
         const auth = enforcePermission(context, 'inventory', 'allocate', 'warehouse_operator');
@@ -3266,6 +3432,17 @@ export const resolvers = {
 
     // --- Item 15 Mutations ---
     startCycleCount: async (_: any, args: any, context: GraphQLContext) => {
+      const canonical = canonicalCycleCounts(context);
+      if (canonical) {
+        // The tenant comes from the token; a tenantId argument naming another tenant is FORBIDDEN.
+        let auth: { tenantId: string; actorId: string };
+        try {
+          auth = enforcePermission(context, 'inventory', 'count', args.tenantId);
+        } catch (err) {
+          asCycleCountAuthError(err);
+        }
+        return unwrapCycleCountResult(await canonical.start(auth!.tenantId, args, auth!.actorId));
+      }
       const auth = enforcePermission(context, 'inventory', 'count', args.tenantId);
       const record = await prisma.cycleCountRecordModel.create({
         data: {
@@ -3289,8 +3466,20 @@ export const resolvers = {
         createdAt: record.createdAt.toISOString(),
       };
     },
-    submitCycleCount: async (_: any, { id, countedLines }: any, context: GraphQLContext) => {
-      enforcePermission(context, 'inventory', 'count');
+    submitCycleCount: async (_: any, { id, countedLines, tenantId }: any, context: GraphQLContext) => {
+      const canonical = canonicalCycleCounts(context);
+      if (canonical) {
+        // Only a PENDING count owned by the token's tenant reconciles stock (NOT_FOUND / CONFLICT otherwise).
+        let auth: { tenantId: string };
+        try {
+          auth = enforcePermission(context, 'inventory', 'count', tenantId);
+        } catch (err) {
+          asCycleCountAuthError(err);
+        }
+        unwrapCycleCountResult(await canonical.submit(auth!.tenantId, { id, countedLines }));
+        return true;
+      }
+      const legacyAuth = enforcePermission(context, 'inventory', 'count', tenantId);
       const lines = Array.isArray(countedLines) ? countedLines : [];
       for (const line of lines) {
         const sku = line.sku;
@@ -3304,7 +3493,7 @@ export const resolvers = {
         }
       }
       await prisma.cycleCountRecordModel.updateMany({
-        where: { id },
+        where: { id, tenantId: legacyAuth.tenantId },
         data: { status: 'COMPLETED' },
       });
       return true;

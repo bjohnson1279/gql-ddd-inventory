@@ -3,7 +3,7 @@ import { InventoryItem } from '../../../src/domain/entities/InventoryItem';
 import { Sku } from '../../../src/domain/valueObjects/Sku';
 import { LocationId } from '../../../src/domain/valueObjects/LocationId';
 import { Quantity } from '../../../src/domain/valueObjects/Quantity';
-import { deserializeEvent, OutboxWorker } from '../../../src/infrastructure/workers/OutboxWorker';
+import { deserializeEvent, extractEventTenantId, OutboxWorker } from '../../../src/infrastructure/workers/OutboxWorker';
 import { InventoryReconciledEvent, InventoryDecremented, LowStockAlertEvent, ShopifyStockSyncRequested } from '../../../src/domain/events/InventoryEvents';
 import { ProductVariantId } from '../../../src/domain/valueObjects/ProductVariantId';
 import { prisma } from '../../../src/infrastructure/persistence/prismaClient';
@@ -257,5 +257,15 @@ describe('Transactional Outbox Pattern', () => {
         }
       });
     });
+  });
+});
+
+describe('extractEventTenantId', () => {
+  it("reads an event's tenant from its payload and never invents one", () => {
+    expect(extractEventTenantId({ tenantId: 'tenant-a' })).toBe('tenant-a');
+    expect(extractEventTenantId({ tenantId: { value: 'tenant-b' } })).toBe('tenant-b');
+    expect(extractEventTenantId({})).toBeUndefined();
+    expect(extractEventTenantId({ tenantId: '' })).toBeUndefined();
+    expect(extractEventTenantId(null)).toBeUndefined();
   });
 });
