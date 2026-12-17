@@ -134,10 +134,19 @@ describe('ReceivingService', () => {
   describe('approveInboundScan', () => {
     it('should approve a scan and update its status to APPROVED', async () => {
       const scanId = 'scan-test-123';
-      const scan = await receivingService.approveInboundScan(scanId);
+      const scan = await receivingService.approveInboundScan('tenant-42', scanId);
 
       expect(scan.id).toBe(scanId);
       expect(scan.status).toBe('APPROVED');
+    });
+
+    it("keeps the scan in the caller's tenant rather than a default tenant", async () => {
+      const scan = await receivingService.approveInboundScan('tenant-42', 'scan-1');
+      expect(scan.tenantId).toBe('tenant-42');
+    });
+
+    it('refuses to approve without a tenant', async () => {
+      await expect(receivingService.approveInboundScan('', 'scan-1')).rejects.toThrow(/Tenant is required/);
     });
   });
 });

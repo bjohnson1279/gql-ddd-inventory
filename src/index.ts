@@ -10,7 +10,6 @@ import bodyParser from 'body-parser';
 import { WebSocketServer } from 'ws';
 import { useServer } from 'graphql-ws/use/ws';
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import jwt from 'jsonwebtoken';
 
 export interface AuthTokenPayload {
   tenantId: string;
@@ -27,6 +26,8 @@ import { crdtTypeDefs } from './infrastructure/graphql/crdtTypeDefs';
 import { crdtResolvers } from './infrastructure/graphql/crdtResolvers';
 import { autonomousTypeDefs } from './infrastructure/graphql/autonomousTypeDefs';
 import { autonomousResolvers } from './infrastructure/graphql/autonomousResolvers';
+import { reportTypeDefs } from './infrastructure/graphql/reportTypeDefs';
+import { reportResolvers } from './infrastructure/graphql/reportResolvers';
 import { shopifyWebhookHandler } from './infrastructure/webhooks/shopifyWebhookHandler';
 import { createDataLoaders } from './infrastructure/graphql/dataloaders';
 import { depthLimitRule, complexityLimitRule } from './infrastructure/graphql/guardrails';
@@ -62,20 +63,18 @@ function setupWebSocketServer(httpServer: any, schema: any) {
     {
       schema,
       // Inject auth context into subscription connections
+      // Refuse the subscription handshake outright for a token without a tenant.
+      onConnect: (ctx: any) => {
+        const connectionParams = ctx.connectionParams || {};
+        const authHeader = connectionParams.Authorization || connectionParams.authorization;
+        return verifyBearer(authHeader, JWT_SECRET as string).kind !== 'tenantless';
+      },
       context: async (ctx: any) => {
         // Connection params carry the Authorization header during WebSockets handshakes
         const connectionParams = ctx.connectionParams || {};
-        const authHeader = connectionParams.Authorization || connectionParams.authorization || '';
-        let auth: AuthTokenPayload | undefined = undefined;
-        if (authHeader.startsWith('Bearer ')) {
-          const token = authHeader.substring(7);
-          try {
-            // Security fix: explicitly restrict allowed algorithms to prevent algorithm confusion attacks
-            auth = jwt.verify(token, JWT_SECRET as string, { algorithms: ['HS256'] }) as AuthTokenPayload;
-          } catch (err) {
-            // Invalid token
-          }
-        }
+        const authHeader = connectionParams.Authorization || connectionParams.authorization;
+        const verified = verifyBearer<AuthTokenPayload>(authHeader, JWT_SECRET as string);
+        const auth: AuthTokenPayload | undefined = verified.kind === 'ok' ? verified.auth : undefined;
         const activePrisma = auth?.tenantId ? getTenantPrisma(globalPrisma, auth.tenantId) : globalPrisma;
         return {
           auth,
@@ -137,6 +136,8 @@ async function setupApolloServer(schema: any, httpServer: any, serverCleanup: an
 }
 
 import { traceMiddleware } from './infrastructure/http/middleware/traceMiddleware';
+import { tenantAuthMiddleware, getRequestAuth } from './infrastructure/http/middleware/tenantAuthMiddleware';
+import { verifyBearer } from './infrastructure/auth/tenantToken';
 
 function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
   if (process.env.NODE_ENV === 'production') {
@@ -197,35 +198,12 @@ function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
     }),
     /* security: rate limiter must follow cors */ apiLimiter,
     bodyParser.json({ limit: '2mb' }),
-    (req: express.Request, res: express.Response, next: express.NextFunction) => {
-      const authHeader = req.headers.authorization || req.headers.Authorization || '';
-      let tenantId: string | undefined;
-      if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.substring(7);
-        try {
-          // Security fix: explicitly restrict allowed algorithms to prevent algorithm confusion attacks
-          const decoded = jwt.verify(token, JWT_SECRET as string, { algorithms: ['HS256'] }) as AuthTokenPayload;
-          tenantId = decoded.tenantId;
-        } catch (err) {}
-      }
-      const activePrisma = tenantId ? getTenantPrisma(globalPrisma, tenantId) : globalPrisma;
-      prismaContext.run(activePrisma, () => {
-        next();
-      });
-    },
+    // Verifies the bearer token once: 401 for a tenantless token, otherwise binds
+    // the tenant's Prisma client for the request and exposes the auth payload.
+    tenantAuthMiddleware(JWT_SECRET as string),
     expressMiddleware(server, {
       context: async ({ req }: { req: express.Request }) => {
-        const authHeader = req.headers.authorization || req.headers.Authorization || '';
-        let auth: AuthTokenPayload | undefined = undefined;
-        if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-          const token = authHeader.substring(7);
-          try {
-            // Security fix: explicitly restrict allowed algorithms to prevent algorithm confusion attacks
-            auth = jwt.verify(token, JWT_SECRET as string, { algorithms: ['HS256'] }) as AuthTokenPayload;
-          } catch (err) {
-            // Invalid token or expired
-          }
-        }
+        const auth = getRequestAuth<AuthTokenPayload>(req);
         const db = prismaContext.getStore() || globalPrisma;
         return {
           auth,
@@ -282,8 +260,8 @@ async function startApolloServer() {
   const httpServer = createServer(app);
 
   const schema = makeExecutableSchema({
-    typeDefs: [typeDefs, crdtTypeDefs, autonomousTypeDefs],
-    resolvers: [resolvers, crdtResolvers, autonomousResolvers],
+    typeDefs: [typeDefs, crdtTypeDefs, autonomousTypeDefs, reportTypeDefs],
+    resolvers: [resolvers, crdtResolvers, autonomousResolvers, reportResolvers],
   });
 
   const serverCleanup = setupWebSocketServer(httpServer, schema);

@@ -2,9 +2,9 @@ import express, { Request, Response, Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import {
-  InsufficientStockError,
-  OptimisticConcurrencyError,
-} from '../canonical/CanonicalCatalogStockRepository';
+  CanonicalStockMutationHandler,
+  IDEMPOTENCY_KEY_HEADER,
+} from '../canonical/CanonicalStockMutationHandler';
 import {
   ExtendedEntityNotFoundError,
   InsufficientCostLayersError,
@@ -155,53 +155,25 @@ export function createCanonicalRouter(): Router {
     }
   });
 
-  router.post('/stock/receive', async (req, res, next) => {
-    try {
-      const ctx = requireCanonicalContext(req, res);
-      if (!ctx) return;
-      const body = req.body || {};
-      const stock = await ctx.runtime.catalogStock.receiveStock({
-        tenantId: ctx.tenantId,
-        variantId: body.variantId,
-        locationId: body.locationId,
-        quantity: body.quantity,
-        mutationId: body.mutationId,
-        reason: body.reason || 'receive',
-        expectedVersion: body.expectedVersion !== undefined ? Number(body.expectedVersion) : undefined,
-      });
-      res.json(stock);
-    } catch (err: any) {
-      if (err instanceof OptimisticConcurrencyError) {
-        res.status(409).json({ error: err.message });
-        return;
+  // Idempotent: needs an Idempotency-Key header (or mutationId); see CanonicalStockMutationHandler.
+  for (const direction of ['receive', 'dispatch'] as const) {
+    router.post(`/stock/${direction}`, async (req, res, next) => {
+      try {
+        const ctx = requireCanonicalContext(req, res);
+        if (!ctx) return;
+        const result = await new CanonicalStockMutationHandler(ctx.runtime.catalogStock).mutate(
+          direction,
+          ctx.tenantId,
+          req.headers[IDEMPOTENCY_KEY_HEADER],
+          req.body || {}
+        );
+        if (result.headers) res.set(result.headers);
+        res.status(result.status).json(result.body);
+      } catch (err) {
+        next(err);
       }
-      next(err);
-    }
-  });
-
-  router.post('/stock/dispatch', async (req, res, next) => {
-    try {
-      const ctx = requireCanonicalContext(req, res);
-      if (!ctx) return;
-      const body = req.body || {};
-      const stock = await ctx.runtime.catalogStock.dispatchStock({
-        tenantId: ctx.tenantId,
-        variantId: body.variantId,
-        locationId: body.locationId,
-        quantity: body.quantity,
-        mutationId: body.mutationId,
-        reason: body.reason || 'dispatch',
-        expectedVersion: body.expectedVersion !== undefined ? Number(body.expectedVersion) : undefined,
-      });
-      res.json(stock);
-    } catch (err: any) {
-      if (err instanceof OptimisticConcurrencyError || err instanceof InsufficientStockError) {
-        res.status(409).json({ error: err.message });
-        return;
-      }
-      next(err);
-    }
-  });
+    });
+  }
 
   router.post('/journals', async (req, res, next) => {
     try {
