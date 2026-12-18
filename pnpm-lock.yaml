@@ -5,29 +5,12 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@hono/node-server': ^2.0.5
   '@opentelemetry/core': ^2.8.0
-  baseline-browser-mapping: '>=2.11.0'
-  brace-expansion@^1.0.0: '>=1.1.21'
-  brace-expansion@^2.0.0: '>=2.1.7'
-  brace-expansion@^5.0.0: '>=5.0.12'
-  browserslist: '>=4.28.7'
-  cross-spawn: '>=7.1.1'
   effect: ^3.22.1
-  fast-uri: ^3.1.9
-  find-my-way: ^9.6.1
   glob: '>=14.0.6'
-  handlebars: '>=4.7.10'
-  hono: ^4.12.27
-  ip-address: '>=10.7.4'
-  js-yaml: '>=3.15.2'
   minimatch: '>=11.0.8'
-  proxy-addr: '>=2.0.8'
-  qs: '>=6.17.1'
-  tar: ^7.5.21
+  semver@^7.0.0: '>=7.8.6'
   uuid: ^11.1.1
-  valibot: ^1.4.2
-  ws: '>=8.23.0'
   test-exclude: 8.0.0
 
 importers:
@@ -36,19 +19,19 @@ importers:
     dependencies:
       '@apollo/gateway':
         specifier: ^2.14.3
-        version: 2.14.3(graphql@16.14.1)(supports-color@5.5.0)
+        version: 2.14.3(graphql@16.15.0)(supports-color@5.5.0)
       '@apollo/server':
         specifier: ^5.5.1
-        version: 5.5.1(graphql@16.14.1)(supports-color@5.5.0)
+        version: 5.5.1(graphql@16.15.0)(supports-color@5.5.0)
       '@apollo/subgraph':
         specifier: ^2.14.3
-        version: 2.14.3(graphql@16.14.1)
+        version: 2.14.3(graphql@16.15.0)
       '@as-integrations/express5':
         specifier: ^1.1.2
-        version: 1.1.2(@apollo/server@5.5.1(graphql@16.14.1)(supports-color@5.5.0))(express@5.2.1(supports-color@5.5.0))
+        version: 1.1.2(@apollo/server@5.5.1(graphql@16.15.0)(supports-color@5.5.0))(express@5.2.1(supports-color@5.5.0))
       '@graphql-tools/schema':
         specifier: ^10.1.3
-        version: 10.1.5(graphql@16.14.1)
+        version: 10.1.5(graphql@16.15.0)
       '@prisma/adapter-pg':
         specifier: ^7.8.0
         version: 7.8.0
@@ -74,17 +57,17 @@ importers:
         specifier: ^8.7.0
         version: 8.7.0(express@5.2.1(supports-color@5.5.0))(supports-color@5.5.0)
       graphql:
-        specifier: ^16.14.0
-        version: 16.14.1
+        specifier: ^16.15.0
+        version: 16.15.0
       graphql-redis-subscriptions:
         specifier: ^2.7.0
-        version: 2.7.0(graphql-subscriptions@3.0.0(graphql@16.14.1))(supports-color@5.5.0)
+        version: 2.7.0(graphql-subscriptions@3.0.0(graphql@16.15.0))(supports-color@5.5.0)
       graphql-subscriptions:
         specifier: ^3.0.0
-        version: 3.0.0(graphql@16.14.1)
+        version: 3.0.0(graphql@16.15.0)
       graphql-ws:
         specifier: ^6.0.8
-        version: 6.0.8(graphql@16.14.1)(ws@8.23.1)
+        version: 6.0.8(graphql@16.15.0)(ws@8.23.1)
       helmet:
         specifier: ^8.2.0
         version: 8.2.0
@@ -101,7 +84,7 @@ importers:
         specifier: ^8.21.0
         version: 8.21.0
       ws:
-        specifier: '>=8.23.0'
+        specifier: ^8.23.0
         version: 8.23.1
     devDependencies:
       '@types/body-parser':
@@ -190,7 +173,7 @@ packages:
 
   '@apollo/server-gateway-interface@1.1.1':
     resolution: {integrity: sha512-pGwCl/po6+rxRmDMFgozKQo2pbsSwE91TpsDBAOgf74CRDPXHHtM88wbwjab0wMMZh95QfR45GGyDIdhY24bkQ==}
-    deprecated: '@apollo/server-gateway-interface v1 is part of Apollo Server v4, which is deprecated and will transition to end-of-life on January 26, 2026. As long as you are already using a non-EOL version of Node.js, upgrading to v2 should take only a few minutes. See https://www.apollographql.com/docs/apollo-server/previous-versions for details.'
+    deprecated: '@apollo/server-gateway-interface v1 is part of Apollo Server v4, which is end-of-life since January 26, 2026. Apollo Server v5 and v6 use @apollo/server-gateway-interface v2. See https://www.apollographql.com/docs/apollo-server/previous-versions for details.'
     peerDependencies:
       graphql: 14.x || 15.x || 16.x
 
@@ -1912,7 +1895,7 @@ packages:
       '@fastify/websocket': ^10 || ^11
       crossws: ~0.3
       graphql: ^15.10.1 || ^16
-      ws: '>=8.23.0'
+      ws: ^8
     peerDependenciesMeta:
       '@fastify/websocket':
         optional: true
@@ -1921,8 +1904,8 @@ packages:
       ws:
         optional: true
 
-  graphql@16.14.1:
-    resolution: {integrity: sha512-cQOsSMS/IrDz82PVyRDvf/Q1F/bRbBVjJlh+xYOkI1qw2bWRvWGiWc+m2O0d6l4Bt1fyY+8kzJ8JFWGJqNeDBg==}
+  graphql@16.15.0:
+    resolution: {integrity: sha512-32kz9FecohDiC/tgcViwnRXM7HFBVTPiW7pHO+DikKOI5KjhU/jNULOReXsrFqt2WAYbE9xFXsTffJw6iTO8qw==}
     engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
 
   handlebars@4.7.10:
@@ -2864,8 +2847,8 @@ packages:
     resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
     hasBin: true
 
-  semver@7.8.1:
-    resolution: {integrity: sha512-rkVq3IXh+4FDGch+KwzX3aV9W3kO54GyEgpvBzSyctDA6Xtd7RJQV1xmXbeQp5v7+VzLOfVqiutSE6GICgPFvg==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -3148,7 +3131,7 @@ packages:
     resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
     hasBin: true
     peerDependencies:
-      browserslist: '>=4.28.7'
+      browserslist: '>= 4.21.0'
 
   uuid@11.1.1:
     resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
@@ -3264,30 +3247,30 @@ packages:
 
 snapshots:
 
-  '@apollo/cache-control-types@1.0.3(graphql@16.14.1)':
+  '@apollo/cache-control-types@1.0.3(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  '@apollo/composition@2.14.3(graphql@16.14.1)':
+  '@apollo/composition@2.14.3(graphql@16.15.0)':
     dependencies:
-      '@apollo/federation-internals': 2.14.3(graphql@16.14.1)
-      '@apollo/query-graphs': 2.14.3(graphql@16.14.1)
-      graphql: 16.14.1
+      '@apollo/federation-internals': 2.14.3(graphql@16.15.0)
+      '@apollo/query-graphs': 2.14.3(graphql@16.15.0)
+      graphql: 16.15.0
 
-  '@apollo/federation-internals@2.14.3(graphql@16.14.1)':
+  '@apollo/federation-internals@2.14.3(graphql@16.15.0)':
     dependencies:
       '@types/uuid': 9.0.8
       chalk: 4.1.2
-      graphql: 16.14.1
+      graphql: 16.15.0
       js-levenshtein: 1.1.6
       uuid: 11.1.1
 
-  '@apollo/gateway@2.14.3(graphql@16.14.1)(supports-color@5.5.0)':
+  '@apollo/gateway@2.14.3(graphql@16.15.0)(supports-color@5.5.0)':
     dependencies:
-      '@apollo/composition': 2.14.3(graphql@16.14.1)
-      '@apollo/federation-internals': 2.14.3(graphql@16.14.1)
-      '@apollo/query-planner': 2.14.3(graphql@16.14.1)
-      '@apollo/server-gateway-interface': 1.1.1(graphql@16.14.1)
+      '@apollo/composition': 2.14.3(graphql@16.15.0)
+      '@apollo/federation-internals': 2.14.3(graphql@16.15.0)
+      '@apollo/query-planner': 2.14.3(graphql@16.15.0)
+      '@apollo/server-gateway-interface': 1.1.1(graphql@16.15.0)
       '@apollo/usage-reporting-protobuf': 4.1.2
       '@apollo/utils.createhash': 2.0.2
       '@apollo/utils.fetcher': 2.0.1
@@ -3307,7 +3290,7 @@ snapshots:
       '@opentelemetry/semantic-conventions': 1.43.0
       '@types/node-fetch': 2.6.13
       async-retry: 1.3.3
-      graphql: 16.14.1
+      graphql: 16.15.0
       loglevel: 1.9.2
       make-fetch-happen: 15.0.6(supports-color@5.5.0)
       node-abort-controller: 3.1.1
@@ -3332,59 +3315,59 @@ snapshots:
       '@types/long': 4.0.2
       long: 4.0.0
 
-  '@apollo/query-graphs@2.14.3(graphql@16.14.1)':
+  '@apollo/query-graphs@2.14.3(graphql@16.15.0)':
     dependencies:
-      '@apollo/federation-internals': 2.14.3(graphql@16.14.1)
+      '@apollo/federation-internals': 2.14.3(graphql@16.15.0)
       deep-equal: 2.2.3
-      graphql: 16.14.1
+      graphql: 16.15.0
       ts-graphviz: 1.8.2
       uuid: 11.1.1
 
-  '@apollo/query-planner@2.14.3(graphql@16.14.1)':
+  '@apollo/query-planner@2.14.3(graphql@16.15.0)':
     dependencies:
-      '@apollo/federation-internals': 2.14.3(graphql@16.14.1)
-      '@apollo/query-graphs': 2.14.3(graphql@16.14.1)
+      '@apollo/federation-internals': 2.14.3(graphql@16.15.0)
+      '@apollo/query-graphs': 2.14.3(graphql@16.15.0)
       '@apollo/utils.keyvaluecache': 2.1.1
       chalk: 4.1.2
       deep-equal: 2.2.3
-      graphql: 16.14.1
+      graphql: 16.15.0
       pretty-format: 29.7.0
 
-  '@apollo/server-gateway-interface@1.1.1(graphql@16.14.1)':
+  '@apollo/server-gateway-interface@1.1.1(graphql@16.15.0)':
     dependencies:
       '@apollo/usage-reporting-protobuf': 4.1.2
       '@apollo/utils.fetcher': 2.0.1
       '@apollo/utils.keyvaluecache': 2.1.1
       '@apollo/utils.logger': 2.0.1
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  '@apollo/server-gateway-interface@2.0.0(graphql@16.14.1)':
+  '@apollo/server-gateway-interface@2.0.0(graphql@16.15.0)':
     dependencies:
       '@apollo/usage-reporting-protobuf': 4.1.2
       '@apollo/utils.fetcher': 3.1.0
       '@apollo/utils.keyvaluecache': 4.0.0
       '@apollo/utils.logger': 3.0.0
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  '@apollo/server@5.5.1(graphql@16.14.1)(supports-color@5.5.0)':
+  '@apollo/server@5.5.1(graphql@16.15.0)(supports-color@5.5.0)':
     dependencies:
-      '@apollo/cache-control-types': 1.0.3(graphql@16.14.1)
-      '@apollo/server-gateway-interface': 2.0.0(graphql@16.14.1)
+      '@apollo/cache-control-types': 1.0.3(graphql@16.15.0)
+      '@apollo/server-gateway-interface': 2.0.0(graphql@16.15.0)
       '@apollo/usage-reporting-protobuf': 4.1.2
       '@apollo/utils.createhash': 3.0.1
       '@apollo/utils.fetcher': 3.1.0
       '@apollo/utils.isnodelike': 3.0.0
       '@apollo/utils.keyvaluecache': 4.0.0
       '@apollo/utils.logger': 3.0.0
-      '@apollo/utils.usagereporting': 2.1.0(graphql@16.14.1)
+      '@apollo/utils.usagereporting': 2.1.0(graphql@16.15.0)
       '@apollo/utils.withrequired': 3.0.0
-      '@graphql-tools/schema': 10.1.5(graphql@16.14.1)
+      '@graphql-tools/schema': 10.1.5(graphql@16.15.0)
       async-retry: 1.3.3
       body-parser: 2.4.0(supports-color@5.5.0)
       content-type: 1.0.5
       cors: 2.8.6
       finalhandler: 2.1.1(supports-color@5.5.0)
-      graphql: 16.14.1
+      graphql: 16.15.0
       loglevel: 1.9.2
       lru-cache: 11.5.1
       negotiator: 1.0.0
@@ -3392,11 +3375,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@apollo/subgraph@2.14.3(graphql@16.14.1)':
+  '@apollo/subgraph@2.14.3(graphql@16.15.0)':
     dependencies:
-      '@apollo/cache-control-types': 1.0.3(graphql@16.14.1)
-      '@apollo/federation-internals': 2.14.3(graphql@16.14.1)
-      graphql: 16.14.1
+      '@apollo/cache-control-types': 1.0.3(graphql@16.15.0)
+      '@apollo/federation-internals': 2.14.3(graphql@16.15.0)
+      graphql: 16.15.0
 
   '@apollo/usage-reporting-protobuf@4.1.2':
     dependencies:
@@ -3412,9 +3395,9 @@ snapshots:
       '@apollo/utils.isnodelike': 3.0.0
       sha.js: 2.4.12
 
-  '@apollo/utils.dropunuseddefinitions@2.0.1(graphql@16.14.1)':
+  '@apollo/utils.dropunuseddefinitions@2.0.1(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
   '@apollo/utils.fetcher@2.0.1': {}
 
@@ -3438,38 +3421,38 @@ snapshots:
 
   '@apollo/utils.logger@3.0.0': {}
 
-  '@apollo/utils.printwithreducedwhitespace@2.0.1(graphql@16.14.1)':
+  '@apollo/utils.printwithreducedwhitespace@2.0.1(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  '@apollo/utils.removealiases@2.0.1(graphql@16.14.1)':
+  '@apollo/utils.removealiases@2.0.1(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  '@apollo/utils.sortast@2.0.1(graphql@16.14.1)':
+  '@apollo/utils.sortast@2.0.1(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
       lodash.sortby: 4.7.0
 
-  '@apollo/utils.stripsensitiveliterals@2.0.1(graphql@16.14.1)':
+  '@apollo/utils.stripsensitiveliterals@2.0.1(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  '@apollo/utils.usagereporting@2.1.0(graphql@16.14.1)':
+  '@apollo/utils.usagereporting@2.1.0(graphql@16.15.0)':
     dependencies:
       '@apollo/usage-reporting-protobuf': 4.1.2
-      '@apollo/utils.dropunuseddefinitions': 2.0.1(graphql@16.14.1)
-      '@apollo/utils.printwithreducedwhitespace': 2.0.1(graphql@16.14.1)
-      '@apollo/utils.removealiases': 2.0.1(graphql@16.14.1)
-      '@apollo/utils.sortast': 2.0.1(graphql@16.14.1)
-      '@apollo/utils.stripsensitiveliterals': 2.0.1(graphql@16.14.1)
-      graphql: 16.14.1
+      '@apollo/utils.dropunuseddefinitions': 2.0.1(graphql@16.15.0)
+      '@apollo/utils.printwithreducedwhitespace': 2.0.1(graphql@16.15.0)
+      '@apollo/utils.removealiases': 2.0.1(graphql@16.15.0)
+      '@apollo/utils.sortast': 2.0.1(graphql@16.15.0)
+      '@apollo/utils.stripsensitiveliterals': 2.0.1(graphql@16.15.0)
+      graphql: 16.15.0
 
   '@apollo/utils.withrequired@3.0.0': {}
 
-  '@as-integrations/express5@1.1.2(@apollo/server@5.5.1(graphql@16.14.1)(supports-color@5.5.0))(express@5.2.1(supports-color@5.5.0))':
+  '@as-integrations/express5@1.1.2(@apollo/server@5.5.1(graphql@16.15.0)(supports-color@5.5.0))(express@5.2.1(supports-color@5.5.0))':
     dependencies:
-      '@apollo/server': 5.5.1(graphql@16.14.1)(supports-color@5.5.0)
+      '@apollo/server': 5.5.1(graphql@16.15.0)(supports-color@5.5.0)
       express: 5.2.1(supports-color@5.5.0)
 
   '@babel/code-frame@7.29.7':
@@ -3693,30 +3676,30 @@ snapshots:
 
   '@gar/promise-retry@1.0.3': {}
 
-  '@graphql-tools/merge@9.2.8(graphql@16.14.1)':
+  '@graphql-tools/merge@9.2.8(graphql@16.15.0)':
     dependencies:
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.1)
-      graphql: 16.14.1
+      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
+      graphql: 16.15.0
       tslib: 2.8.1
 
-  '@graphql-tools/schema@10.1.5(graphql@16.14.1)':
+  '@graphql-tools/schema@10.1.5(graphql@16.15.0)':
     dependencies:
-      '@graphql-tools/merge': 9.2.8(graphql@16.14.1)
-      '@graphql-tools/utils': 12.1.0(graphql@16.14.1)
-      graphql: 16.14.1
+      '@graphql-tools/merge': 9.2.8(graphql@16.15.0)
+      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
+      graphql: 16.15.0
       tslib: 2.8.1
 
-  '@graphql-tools/utils@12.1.0(graphql@16.14.1)':
+  '@graphql-tools/utils@12.1.0(graphql@16.15.0)':
     dependencies:
-      '@graphql-typed-document-node/core': 3.2.0(graphql@16.14.1)
+      '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
       '@whatwg-node/promise-helpers': 2.0.2
       cross-inspect: 1.0.1
-      graphql: 16.14.1
+      graphql: 16.15.0
       tslib: 2.8.1
 
-  '@graphql-typed-document-node/core@3.2.0(graphql@16.14.1)':
+  '@graphql-typed-document-node/core@3.2.0(graphql@16.15.0)':
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
   '@ioredis/commands@1.10.0': {}
 
@@ -3959,7 +3942,7 @@ snapshots:
 
   '@npmcli/fs@5.0.0':
     dependencies:
-      semver: 7.8.1
+      semver: 7.8.6
 
   '@npmcli/redact@4.0.0': {}
 
@@ -5290,25 +5273,25 @@ snapshots:
 
   graphmatch@1.1.1: {}
 
-  graphql-redis-subscriptions@2.7.0(graphql-subscriptions@3.0.0(graphql@16.14.1))(supports-color@5.5.0):
+  graphql-redis-subscriptions@2.7.0(graphql-subscriptions@3.0.0(graphql@16.15.0))(supports-color@5.5.0):
     dependencies:
-      graphql-subscriptions: 3.0.0(graphql@16.14.1)
+      graphql-subscriptions: 3.0.0(graphql@16.15.0)
     optionalDependencies:
       ioredis: 5.11.0(supports-color@5.5.0)
     transitivePeerDependencies:
       - supports-color
 
-  graphql-subscriptions@3.0.0(graphql@16.14.1):
+  graphql-subscriptions@3.0.0(graphql@16.15.0):
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
 
-  graphql-ws@6.0.8(graphql@16.14.1)(ws@8.23.1):
+  graphql-ws@6.0.8(graphql@16.15.0)(ws@8.23.1):
     dependencies:
-      graphql: 16.14.1
+      graphql: 16.15.0
     optionalDependencies:
       ws: 8.23.1
 
-  graphql@16.14.1: {}
+  graphql@16.15.0: {}
 
   handlebars@4.7.10:
     dependencies:
@@ -5513,7 +5496,7 @@ snapshots:
       '@babel/parser': 7.29.7
       '@istanbuljs/schema': 0.1.6
       istanbul-lib-coverage: 3.2.2
-      semver: 7.8.1
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -5793,7 +5776,7 @@ snapshots:
       jest-message-util: 30.4.1
       jest-util: 30.4.1
       pretty-format: 30.4.1
-      semver: 7.8.1
+      semver: 7.8.6
       synckit: 0.11.13
     transitivePeerDependencies:
       - supports-color
@@ -5882,7 +5865,7 @@ snapshots:
       lodash.isstring: 4.0.1
       lodash.once: 4.1.1
       ms: 2.1.3
-      semver: 7.8.1
+      semver: 7.8.6
 
   jwa@2.0.1:
     dependencies:
@@ -5943,7 +5926,7 @@ snapshots:
 
   make-dir@4.0.0:
     dependencies:
-      semver: 7.8.1
+      semver: 7.8.6
 
   make-error@1.3.6: {}
 
@@ -6075,7 +6058,7 @@ snapshots:
       ignore-by-default: 1.0.1
       minimatch: 11.0.10
       pstree.remy: 1.1.8
-      semver: 7.8.1
+      semver: 7.8.6
       simple-update-notifier: 2.0.0
       supports-color: 5.5.0
       touch: 3.1.1
@@ -6390,7 +6373,7 @@ snapshots:
 
   semver@6.3.1: {}
 
-  semver@7.8.1: {}
+  semver@7.8.6: {}
 
   send@1.2.1(supports-color@5.5.0):
     dependencies:
@@ -6481,7 +6464,7 @@ snapshots:
 
   simple-update-notifier@2.0.0:
     dependencies:
-      semver: 7.8.1
+      semver: 7.8.6
 
   slash@3.0.0: {}
 
@@ -6604,7 +6587,7 @@ snapshots:
       json5: 2.2.3
       lodash.memoize: 4.1.2
       make-error: 1.3.6
-      semver: 7.8.1
+      semver: 7.8.6
       type-fest: 4.41.0
       typescript: 6.0.3
       yargs-parser: 21.1.1
