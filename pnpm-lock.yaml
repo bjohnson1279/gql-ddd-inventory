@@ -5,30 +5,12 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@hono/node-server': ^2.0.5
   '@opentelemetry/core': ^2.8.0
-  baseline-browser-mapping: '>=2.11.0'
-  brace-expansion@^1.0.0: '>=1.1.21'
-  brace-expansion@^2.0.0: '>=2.1.7'
-  brace-expansion@^5.0.0: '>=5.0.12'
-  browserslist: '>=4.28.7'
-  cross-spawn: '>=7.1.1'
   effect: ^3.22.1
-  fast-uri: ^3.1.9
-  find-my-way: ^9.6.1
   glob: '>=14.0.6'
-  handlebars: '>=4.7.10'
-  hono: ^4.12.27
-  ip-address: '>=10.7.4'
-  js-yaml: '>=3.15.2'
   minimatch: '>=11.0.8'
-  proxy-addr: '>=2.0.8'
-  qs: '>=6.17.1'
   semver@^7.0.0: '>=7.8.6'
-  tar: ^7.5.21
   uuid: ^11.1.1
-  valibot: ^1.4.2
-  ws: '>=8.23.0'
   test-exclude: 8.0.0
 
 importers:
@@ -102,7 +84,7 @@ importers:
         specifier: ^8.21.0
         version: 8.21.0
       ws:
-        specifier: '>=8.23.0'
+        specifier: ^8.23.0
         version: 8.23.1
     devDependencies:
       '@types/body-parser':
@@ -1913,7 +1895,7 @@ packages:
       '@fastify/websocket': ^10 || ^11
       crossws: ~0.3
       graphql: ^15.10.1 || ^16
-      ws: '>=8.23.0'
+      ws: ^8
     peerDependenciesMeta:
       '@fastify/websocket':
         optional: true
@@ -3149,7 +3131,7 @@ packages:
     resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
     hasBin: true
     peerDependencies:
-      browserslist: '>=4.28.7'
+      browserslist: '>= 4.21.0'
 
   uuid@11.1.1:
     resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
