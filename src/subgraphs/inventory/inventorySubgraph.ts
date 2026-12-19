@@ -77,7 +77,7 @@ export const inventoryResolvers = {
 
 export function createInventorySubgraphServer() {
   return new ApolloServer({
-    schema: buildSubgraphSchema({ typeDefs: inventoryTypeDefs, resolvers: inventoryResolvers }),
+    schema: buildSubgraphSchema([{ typeDefs: inventoryTypeDefs, resolvers: inventoryResolvers }]),
     validationRules: [depthLimitRule(5), complexityLimitRule(100)],
     formatError: (formattedError: any) => {
       if (process.env.NODE_ENV === 'production') {
