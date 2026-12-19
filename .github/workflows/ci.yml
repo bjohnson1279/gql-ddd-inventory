@@ -39,7 +39,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check for Merge Conflict Markers
         run: |
@@ -51,7 +51,7 @@ jobs:
           echo "No conflict markers detected."
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: '11.17.0'
 
@@ -76,7 +76,7 @@ jobs:
 
       - name: Upload gql-coverage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gql-coverage
           path: |
