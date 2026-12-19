@@ -3,6 +3,9 @@ packages:
 
 allowBuilds:
   '@apollo/protobufjs': true
+  # jest-haste-map 30.5 depends on @parcel/watcher. It ships prebuilt binaries
+  # per platform, so its build-from-source script is not needed.
+  '@parcel/watcher': false
   '@prisma/engines': true
   prisma: true
   protobufjs: true
