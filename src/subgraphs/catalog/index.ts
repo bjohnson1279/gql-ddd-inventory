@@ -212,7 +212,7 @@ const catalogResolvers = {
 };
 
 const server = new ApolloServer({
-  schema: buildSubgraphSchema({ typeDefs, resolvers: catalogResolvers as any }),
+  schema: buildSubgraphSchema([{ typeDefs, resolvers: catalogResolvers as any }]),
   validationRules: [depthLimitRule(5), complexityLimitRule(100)],
   formatError: (formattedError: any) => {
     if (process.env.NODE_ENV === 'production') {
