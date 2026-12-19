@@ -32,7 +32,7 @@ export const accountingResolvers = {
 
 export function createAccountingSubgraphServer() {
   return new ApolloServer({
-    schema: buildSubgraphSchema({ typeDefs: accountingTypeDefs, resolvers: accountingResolvers }),
+    schema: buildSubgraphSchema([{ typeDefs: accountingTypeDefs, resolvers: accountingResolvers }]),
     validationRules: [depthLimitRule(5), complexityLimitRule(100)],
     formatError: (formattedError: any) => {
       if (process.env.NODE_ENV === 'production') {
