@@ -23,7 +23,7 @@
   "type": "commonjs",
   "dependencies": {
     "@apollo/gateway": "^2.14.5",
-    "@apollo/server": "^5.5.1",
+    "@apollo/server": "^5.5.5",
     "@apollo/subgraph": "^2.17.1",
     "@as-integrations/express5": "^1.1.2",
     "@graphql-tools/schema": "^11.0.10",
