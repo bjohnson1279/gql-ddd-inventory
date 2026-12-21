@@ -44,7 +44,7 @@
     "jsonwebtoken": "^9.0.3",
     "kafkajs": "^2.2.4",
     "pg": "^8.23.1",
-    "ws": "^8.23.2"
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@types/body-parser": "^1.19.6",
