@@ -8,6 +8,7 @@ import { CanonicalIdentityRepository } from './CanonicalIdentityRepository';
 import { CanonicalExtendedFeaturesRepository } from './CanonicalExtendedFeaturesRepository';
 import { CanonicalCycleCountRepository } from './CanonicalCycleCountRepository';
 import { CanonicalApprovalRepository } from './CanonicalApprovalRepository';
+import { CanonicalReportRepository } from './CanonicalReportRepository';
 
 const SCHEMA_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED_SCHEMAS = new Set(['public', 'pg_catalog', 'information_schema']);
@@ -54,6 +55,7 @@ export class CanonicalStorageRuntime {
   public readonly extendedFeatures: CanonicalExtendedFeaturesRepository;
   public readonly cycleCounts: CanonicalCycleCountRepository;
   public readonly approvals: CanonicalApprovalRepository;
+  public readonly reports: CanonicalReportRepository;
   private readonly closeFn?: () => Promise<void>;
 
   constructor(pool: CanonicalPool, schema: string = 'inventory', closeFn?: () => Promise<void>) {
@@ -64,6 +66,7 @@ export class CanonicalStorageRuntime {
     this.extendedFeatures = new CanonicalExtendedFeaturesRepository(pool, schema);
     this.cycleCounts = new CanonicalCycleCountRepository(pool, schema);
     this.approvals = new CanonicalApprovalRepository(pool, schema);
+    this.reports = new CanonicalReportRepository(pool, schema);
     this.closeFn = closeFn;
   }
 
