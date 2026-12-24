@@ -4,6 +4,8 @@ import { AuditWorker } from './infrastructure/workers/AuditWorker';
 import { WebhookDeliveryWorker } from './infrastructure/workers/WebhookDeliveryWorker';
 import { ReportGenerationWorker } from './infrastructure/workers/ReportGenerationWorker';
 import { ReportSchedulerWorker } from './infrastructure/workers/ReportSchedulerWorker';
+import { startCanonicalReportWorker, stopCanonicalReportWorker } from './infrastructure/workers/CanonicalReportWorker';
+import { reportsUseCanonicalStorage } from './infrastructure/canonical/CanonicalReportHandler';
 import { eventBus } from './infrastructure/graphql/resolvers';
 
 console.log('[Worker] Starting gql-ddd-inventory background workers...');
@@ -14,7 +16,11 @@ AuditWorker.start();
 WebhookDeliveryWorker.start();
 
 const reportScheduler = new ReportSchedulerWorker();
-reportScheduler.start(60000);
+if (reportsUseCanonicalStorage()) {
+  startCanonicalReportWorker();
+} else {
+  reportScheduler.start(60000);
+}
 
 const reportWorker = new ReportGenerationWorker();
 eventBus.subscribe('ReportExecutionRequested', (event: any) => reportWorker.processEvent(event));
@@ -27,6 +33,7 @@ process.on('SIGTERM', () => {
   AuditWorker.stop();
   WebhookDeliveryWorker.stop();
   reportScheduler.stop();
+  stopCanonicalReportWorker();
   process.exit(0);
 });
 
@@ -37,5 +44,6 @@ process.on('SIGINT', () => {
   AuditWorker.stop();
   WebhookDeliveryWorker.stop();
   reportScheduler.stop();
+  stopCanonicalReportWorker();
   process.exit(0);
 });
