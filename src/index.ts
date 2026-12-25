@@ -116,18 +116,20 @@ async function setupApolloServer(schema: any, httpServer: any, serverCleanup: an
       complexityLimitRule(100)
     ],
     plugins: [
-      // Proper shutdown for the HTTP server
-      ApolloServerPluginDrainHttpServer({ httpServer }),
-      // Proper shutdown for the WebSocket server
-      {
-        async serverWillStart() {
-          return {
-            async drainServer() {
-              await serverCleanup.dispose();
+      ...(httpServer ? [ApolloServerPluginDrainHttpServer({ httpServer })] : []),
+      ...(serverCleanup
+        ? [
+            {
+              async serverWillStart() {
+                return {
+                  async drainServer() {
+                    await serverCleanup.dispose();
+                  },
+                };
+              },
             },
-          };
-        },
-      },
+          ]
+        : []),
     ],
   });
 
@@ -216,10 +218,25 @@ function applyExpressMiddleware(app: express.Express, server: ApolloServer) {
   );
 }
 
+export async function createExpressApolloApp(): Promise<express.Express> {
+  const app = express();
+  const schema = makeExecutableSchema({
+    typeDefs: [typeDefs, crdtTypeDefs, autonomousTypeDefs, reportTypeDefs],
+    resolvers: [resolvers, crdtResolvers, autonomousResolvers, reportResolvers],
+  });
+  const server = await setupApolloServer(schema, null, null);
+  applyExpressMiddleware(app, server);
+  return app;
+}
+
 async function startApolloServer() {
   const storageCfg = loadCanonicalStorageConfig();
-  if (storageCfg.isCanonical) {
-    console.log(`[Startup] Storage mode: CANONICAL (schema=${storageCfg.schema}; skipping legacy DDL)`);
+  const skipMigrations =
+    process.env.SKIP_STARTUP_MIGRATIONS === 'true' ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) ||
+    process.env.SERVERLESS === 'true';
+  if (storageCfg.isCanonical || skipMigrations) {
+    console.log(`[Startup] Storage mode: ${storageCfg.storageMode} (skipping legacy DDL)`);
   } else if (MULTI_TENANT_MODE === 'database') {
     console.log('[Startup] Multi-tenant mode: DATABASE (isolated databases per tenant)');
     try {
@@ -275,7 +292,7 @@ async function startApolloServer() {
     console.log(`🚀 Server ready at http://localhost:${PORT}/graphql`);
     console.log(`🚀 Subscriptions ready at ws://localhost:${PORT}/graphql`);
 
-    if (process.env.NODE_ENV !== 'test' && !storageCfg.isCanonical) {
+    if (process.env.NODE_ENV !== 'test' && process.env.DISABLE_WORKERS !== 'true' && !storageCfg.isCanonical) {
       WebhookWorker.start();
       OutboxWorker.start();
       AuditWorker.start();
@@ -284,9 +301,15 @@ async function startApolloServer() {
   });
 }
 
-startApolloServer().catch(err => {
-  console.error("Failed to start server:", err);
-});
+if (
+  process.env.NODE_ENV !== 'test' &&
+  !process.env.AWS_LAMBDA_FUNCTION_NAME &&
+  process.env.SERVERLESS !== 'true'
+) {
+  startApolloServer().catch(err => {
+    console.error("Failed to start server:", err);
+  });
+}
 
 // Graceful shutdown — clean up tenant connection pool
 process.on('SIGTERM', async () => {

@@ -1,0 +1,26 @@
+FROM public.ecr.aws/lambda/nodejs:20 AS builder
+
+WORKDIR /build
+COPY package.json package-lock.json ./
+COPY prisma ./prisma/
+RUN npm ci
+COPY tsconfig.json ./
+COPY src ./src
+RUN npx prisma generate && npx tsc
+
+FROM public.ecr.aws/lambda/nodejs:20
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+COPY --from=builder /build/package.json /build/package-lock.json ./
+COPY --from=builder /build/prisma ./prisma/
+COPY --from=builder /build/node_modules ./node_modules
+COPY --from=builder /build/dist ./dist
+
+ENV NODE_ENV=production
+ENV SERVERLESS=true
+ENV DISABLE_WORKERS=true
+ENV DISABLE_WEBSOCKETS=true
+ENV SKIP_STARTUP_MIGRATIONS=true
+ENV STORAGE_MODE=canonical
+
+CMD ["dist/lambda.handler"]
