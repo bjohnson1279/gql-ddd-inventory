@@ -74,7 +74,12 @@ export class CanonicalStorageRuntime {
     if (!config.isCanonical || !config.databaseUrl) {
       throw new Error('CanonicalStorageRuntime requires STORAGE_MODE=canonical and a database URL');
     }
-    const pool = new Pool({ connectionString: config.databaseUrl });
+    const isServerless = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) || process.env.SERVERLESS === 'true';
+    const poolMax = process.env.PG_POOL_MAX ? Number(process.env.PG_POOL_MAX) : (isServerless ? 2 : undefined);
+    const pool = new Pool({
+      connectionString: config.databaseUrl,
+      ...(poolMax ? { max: poolMax } : {}),
+    });
     return new CanonicalStorageRuntime(pool, config.schema, async () => {
       await pool.end();
     });
