@@ -12,10 +12,14 @@ allowBuilds:
   unrs-resolver: true
 
 overrides:
+  # Security floors. Apollo Server 5 caps @graphql-tools/utils below 12.0.2, and
+  # Prisma 7 pins mysql2 3.24.4. Drop these once their own ranges allow the fix.
+  '@graphql-tools/utils@^12.0.0': '>=12.0.2 <13'
   '@opentelemetry/core': '^2.8.0'
   effect: '^3.22.1'
   glob: '>=14.0.6'
   minimatch: '>=11.0.8'
+  mysql2: '^3.25.0'
   'semver@^7.0.0': '>=7.8.6'
   uuid: '^11.1.1'
   test-exclude: 8.0.0
