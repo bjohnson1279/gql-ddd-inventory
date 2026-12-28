@@ -108,7 +108,7 @@ importers:
         specifier: ^9.0.10
         version: 9.0.10
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       '@types/pg':
         specifier: ^8.23.1
