@@ -26,8 +26,8 @@ importers:
         specifier: ^5.5.5
         version: 5.5.5(graphql@16.15.0)(supports-color@5.5.0)
       '@apollo/subgraph':
-        specifier: ^2.17.1
-        version: 2.17.1(graphql@16.15.0)
+        specifier: ^2.17.2
+        version: 2.17.2(graphql@16.15.0)
       '@as-integrations/express5':
         specifier: ^1.1.2
         version: 1.1.2(@apollo/server@5.5.5(graphql@16.15.0)(supports-color@5.5.0))(express@5.3.0(supports-color@5.5.0))
@@ -35,8 +35,8 @@ importers:
         specifier: ^5.0.0
         version: 5.0.0
       '@graphql-tools/schema':
-        specifier: ^11.0.10
-        version: 11.0.10(graphql@16.15.0)
+        specifier: ^11.0.11
+        version: 11.0.11(graphql@16.15.0)
       '@prisma/adapter-pg':
         specifier: ^7.10.1
         version: 7.10.1
@@ -187,8 +187,8 @@ packages:
     peerDependencies:
       graphql: ^16.11.0
 
-  '@apollo/subgraph@2.17.1':
-    resolution: {integrity: sha512-wKVPkFiZAE2GpBUMJZ9MSJEYAin3G5T0LnuVcbklHvkz4+b83t1QMpQ2Fdgcd48REUaHwpotdsEX5GamkC8RBg==}
+  '@apollo/subgraph@2.17.2':
+    resolution: {integrity: sha512-jDwLJIk3IJ6+gqJr9xRy2o0FQJ/zxPP7Yl5NscXhBlayNaDECYqhVblJwGlEIufFGYpOeCzx1b/hclXhmZR7Cw==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       graphql: ^16.11.0 || ^17.0.0
@@ -483,8 +483,8 @@ packages:
     resolution: {integrity: sha512-GmzA9ckNokPypTg10pgpeHNQe7ph+iIKKmhKu3Ob9ANkswreCx7R3cKmY781K8QK3AqVL3xVh9A42JvIAbkkSA==}
     engines: {node: ^20.17.0 || >=22.9.0}
 
-  '@graphql-tools/merge@10.0.10':
-    resolution: {integrity: sha512-xtdL8VCbZGbnn2WsYFitkWi1xrnbVpCysovjaUCnZhR3j8pCiQ1KCMdDn8z9lOk+dzCJZpPlAvHr2kICvJ661Q==}
+  '@graphql-tools/merge@10.0.11':
+    resolution: {integrity: sha512-kJgLsZ1V+DqInl7FR6zi7gtOYfOyNwCFASuBKitfBXygLLpEicDSg2UzHojpsA5AC17I/jDiy07GCQptpjWLcg==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: ^16.0.0 || ^17.0.0
@@ -501,8 +501,8 @@ packages:
     peerDependencies:
       graphql: ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
 
-  '@graphql-tools/schema@11.0.10':
-    resolution: {integrity: sha512-6jzkaird7rhFR9KDjUXFtGOuAGfOfcFdINCSp5X5AnodImEnC3CYj0+YauYBGmo6jW93lCuIxCKy8jDqzH/drg==}
+  '@graphql-tools/schema@11.0.11':
+    resolution: {integrity: sha512-UU+FdxyVWBYfvH01l6oQU3UjUhIqCtwbZEPVO1UThXpz/A9rSFpnORcmuLNEmWhS8diHW40uxlX76CALnHk5ug==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: ^16.0.0 || ^17.0.0
@@ -513,8 +513,8 @@ packages:
     peerDependencies:
       graphql: ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
 
-  '@graphql-tools/utils@13.2.3':
-    resolution: {integrity: sha512-QVM62avswur/KjQufsP2XMHw0JxIP60HK0vYOt9XMNzmhyO+QCwuutolivh5LE847blodInrfpIiwkVE4/tigw==}
+  '@graphql-tools/utils@13.2.4':
+    resolution: {integrity: sha512-O+9hvoRLZ3r+0TPxzFrjPzo2Qi8DD3i8czEJ6fkSod85rSC9y4n9tz3wkADo+KQRB2mhJdVeOOyU9s+lsat9cg==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       graphql: ^16.0.0 || ^17.0.0
@@ -3511,7 +3511,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@apollo/subgraph@2.17.1(graphql@16.15.0)':
+  '@apollo/subgraph@2.17.2(graphql@16.15.0)':
     dependencies:
       '@apollo/cache-control-types': 1.0.3(graphql@16.15.0)
       '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
@@ -3814,9 +3814,9 @@ snapshots:
 
   '@gar/promise-retry@1.0.3': {}
 
-  '@graphql-tools/merge@10.0.10(graphql@16.15.0)':
+  '@graphql-tools/merge@10.0.11(graphql@16.15.0)':
     dependencies:
-      '@graphql-tools/utils': 13.2.3(graphql@16.15.0)
+      '@graphql-tools/utils': 13.2.4(graphql@16.15.0)
       graphql: 16.15.0
       tslib: 2.9.1
 
@@ -3833,10 +3833,10 @@ snapshots:
       graphql: 16.15.0
       tslib: 2.9.1
 
-  '@graphql-tools/schema@11.0.10(graphql@16.15.0)':
+  '@graphql-tools/schema@11.0.11(graphql@16.15.0)':
     dependencies:
-      '@graphql-tools/merge': 10.0.10(graphql@16.15.0)
-      '@graphql-tools/utils': 13.2.3(graphql@16.15.0)
+      '@graphql-tools/merge': 10.0.11(graphql@16.15.0)
+      '@graphql-tools/utils': 13.2.4(graphql@16.15.0)
       graphql: 16.15.0
       tslib: 2.9.1
 
@@ -3848,7 +3848,7 @@ snapshots:
       graphql: 16.15.0
       tslib: 2.9.1
 
-  '@graphql-tools/utils@13.2.3(graphql@16.15.0)':
+  '@graphql-tools/utils@13.2.4(graphql@16.15.0)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
       '@whatwg-node/promise-helpers': 2.0.2
