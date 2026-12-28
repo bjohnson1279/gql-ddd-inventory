@@ -18,6 +18,10 @@ overrides:
   '@opentelemetry/core': '^2.8.0'
   effect: '^3.22.1'
   glob: '>=14.0.6'
+  # graphql-redis-subscriptions 2.7 pins ioredis 5. A second copy breaks the types
+  # of the clients we pass it. Keep in step with package.json; drop it when the
+  # library accepts ioredis 6.
+  'ioredis@^5.0.0': '^6.2.0'
   minimatch: '>=11.0.8'
   mysql2: '^3.25.0'
   'semver@^7.0.0': '>=7.8.6'
