@@ -1,6 +1,6 @@
 # GraphQL DDD Inventory System
 
-A production-ready, multi-tenant inventory control system built in TypeScript utilizing **Domain-Driven Design (DDD)** principles. The application exposes a unified GraphQL API with queries, mutations, and real-time subscription capabilities.
+A demo-only, multi-tenant inventory control system built in TypeScript utilizing **Domain-Driven Design (DDD)** principles. The application exposes a unified GraphQL API with queries, mutations, and real-time subscription capabilities.
 
 ---
 
