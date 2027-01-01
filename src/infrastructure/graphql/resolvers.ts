@@ -1,3 +1,4 @@
+import { requireJwtSecret } from '../auth/jwtSecret';
 import jwt from 'jsonwebtoken';
 import { validateOutboundUrl } from '../../utils/urlValidator';
 import { hashPassword, verifyPassword, encryptString, decryptString } from '../utils/security';
@@ -552,14 +553,6 @@ const saveTenantAccountingConfigUseCase = new SaveTenantAccountingConfigUseCase(
 
 // G3 — Stock valuation report
 const getStockValuationReportUseCase = new GetStockValuationReportUseCase(inventoryRepository, costLayerRepository, productRepository);
-
-function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.trim() === '') {
-    throw new Error('FATAL ERROR: JWT_SECRET environment variable is not set.');
-  }
-  return secret;
-}
 
 const SHOPIFY_WEBHOOK_SECRET = process.env.SHOPIFY_WEBHOOK_SECRET;
 if (!SHOPIFY_WEBHOOK_SECRET && process.env.NODE_ENV === 'production') {
@@ -3029,7 +3022,7 @@ export const resolvers = {
         const permissions = await permissionService.getEffectivePermissionKeys(roleIds);
         return jwt.sign(
           { tenantId, actorId: user.id, role: primaryRole, roles: roleIds, permissions },
-          getJwtSecret(),
+          requireJwtSecret(),
           { expiresIn: '24h' }
         );
       }

@@ -1,3 +1,4 @@
+import { requireJwtSecret } from '../auth/jwtSecret';
 import express, { Request, Response, Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
@@ -16,17 +17,6 @@ import {
   loadCanonicalStorageConfig,
 } from '../canonical/CanonicalStorageRuntime';
 
-function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.trim() === '') {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('FATAL ERROR: JWT_SECRET environment variable is not set.');
-    }
-    return 'fallback-jwt-secret-key-123!';
-  }
-  return secret;
-}
-
 function requireCanonicalContext(
   req: Request,
   res: Response
@@ -38,7 +28,7 @@ function requireCanonicalContext(
   }
   let tenantId = '';
   try {
-    const decoded = jwt.verify(authHeader.substring(7), getJwtSecret(), {
+    const decoded = jwt.verify(authHeader.substring(7), requireJwtSecret(), {
       algorithms: ['HS256'],
     }) as any;
     tenantId = typeof decoded?.tenantId === 'string' ? decoded.tenantId.trim() : '';

@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 
 describe('JWT algorithm enforcement', () => {
-  const secret = 'fallback-jwt-secret-key-123!';
+  const secret = 'test-only-signing-key';
   const payload = {
     tenantId: 'tenant-test',
     actorId: 'user-test',
