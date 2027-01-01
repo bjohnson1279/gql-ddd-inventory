@@ -3042,11 +3042,9 @@ export const resolvers = {
       }
 
       try {
-        let tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
-        if (!tenant) {
-          tenant = await prisma.tenant.create({
-            data: { id: tenantId, name: orgName }
-          });
+        // Setup needs no login, so it must never touch an organization that already exists.
+        if (await prisma.tenant.findUnique({ where: { id: tenantId } })) {
+          throw new Error('This organization is already set up. Ask one of its admins for an invitation.');
         }
 
         const roles = ['admin', 'warehouse_operator', 'accountant', 'viewer'];
@@ -3056,16 +3054,10 @@ export const resolvers = {
         });
 
         const normalizedEmail = adminEmail.toLowerCase().trim();
-        const existingAdmin = await prisma.user.findFirst({
-          where: { tenantId, email: normalizedEmail }
-        });
-        if (existingAdmin) {
-          throw new Error(`Admin user with email ${normalizedEmail} already exists for tenant.`);
-        }
-
         const adminId = crypto.randomUUID();
         const passwordHash = hashPassword(adminPassword);
-        const user = await prisma.user.create({
+        await prisma.tenant.create({ data: { id: tenantId, name: orgName } });
+        await prisma.user.create({
           data: {
             id: adminId,
             tenantId,
