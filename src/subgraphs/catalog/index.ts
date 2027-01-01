@@ -1,3 +1,4 @@
+import { requireJwtSecret } from '../../infrastructure/auth/jwtSecret';
 import { ApolloServer } from '@apollo/server';
 import { startStandaloneServer } from '@apollo/server/standalone';
 import { buildSubgraphSchema } from '@apollo/subgraph';
@@ -8,12 +9,7 @@ import { globalPrisma, getTenantPrisma } from '../../infrastructure/persistence/
 import { createDataLoaders } from '../../infrastructure/graphql/dataloaders';
 import { depthLimitRule, complexityLimitRule } from '../../infrastructure/graphql/guardrails';
 
-if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim() === '') {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('FATAL ERROR: JWT_SECRET environment variable is not set.');
-  }
-}
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-jwt-secret-key-123!';
+const JWT_SECRET = requireJwtSecret();
 
 const typeDefs = parse(`
   extend schema

@@ -1,3 +1,4 @@
+import { requireJwtSecret } from './infrastructure/auth/jwtSecret';
 import { createServer } from 'http';
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@as-integrations/express5';
@@ -39,12 +40,7 @@ import { OutboxWorker } from './infrastructure/workers/OutboxWorker';
 import { AuditWorker } from './infrastructure/workers/AuditWorker';
 import { WebhookDeliveryWorker } from './infrastructure/workers/WebhookDeliveryWorker';
 
-if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim() === '') {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('FATAL ERROR: JWT_SECRET environment variable is not set.');
-  }
-}
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-jwt-secret-key-123!';
+const JWT_SECRET = requireJwtSecret();
 
 const SHOPIFY_WEBHOOK_SECRET = process.env.SHOPIFY_WEBHOOK_SECRET;
 if (!SHOPIFY_WEBHOOK_SECRET && process.env.NODE_ENV === 'production') {
