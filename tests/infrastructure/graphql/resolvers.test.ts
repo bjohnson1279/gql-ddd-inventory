@@ -1278,6 +1278,23 @@ describe('GraphQL Resolvers', () => {
       expect(mockUserRoles[0].roleId).toBe('admin');
     });
 
+    it.each(['mallory@evil.com', 'alice@acme.com'])('should not touch an existing organization when %s repeats setup', async (adminEmail) => {
+      const setup = (fields: object) => (resolvers.Mutation as any).setup(null, {
+        orgName: 'Acme Org',
+        tenantId: 'tenant-acme',
+        adminName: 'Admin Alice',
+        adminEmail: 'alice@acme.com',
+        adminPassword: 'Password123!',
+        ...fields
+      });
+      await setup({});
+      const usersBefore = structuredClone(mockUsers);
+
+      await expect(setup({ adminName: 'Mallory', adminEmail, adminPassword: 'Hacked123!' })).rejects.toThrow('already set up');
+      expect(mockUsers).toEqual(usersBefore);
+      expect(mockUserRoles).toHaveLength(1);
+    });
+
     it('should issue a JWT on successful login and fail on invalid credentials', async () => {
       // Setup first
       await (resolvers.Mutation as any).setup(null, {
